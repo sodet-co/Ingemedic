@@ -15,7 +15,7 @@ function WhatsappIcon({ size = 16, className = '' }) {
 
 export default function Footer() {
   return (
-    <footer className="font-body bg-[#091D36] text-[#B9CBDF] pt-10 md:pt-16">
+    <footer className="font-body bg-marca-900 text-[#B9CBDF] pt-12 md:pt-20">
       <div className="max-w-[1920px] mx-auto px-5 md:px-10 2xl:px-16">
         {/* En móvil: 2 columnas. Identidad y contacto ocupan el ancho completo;
             los dos bloques de enlaces van lado a lado para acortar el scroll. */}
@@ -23,7 +23,7 @@ export default function Footer() {
           {/* Identidad — texto, no la imagen del logo: trae varios colores propios
               y no existe una versión clara/blanca del archivo para este fondo oscuro. */}
           <div className="col-span-2 md:col-span-1">
-            <div className="font-display text-[19px] font-semibold text-white mb-2 md:mb-4 tracking-[-0.02em]">
+            <div className="font-titulo text-[20px] font-semibold tracking-[-0.02em] text-white mb-3 md:mb-4">
               Ingemedic de Colombia
             </div>
             <p className="text-[13.5px] md:text-[14px] leading-relaxed md:max-w-[34ch]">
@@ -35,10 +35,10 @@ export default function Footer() {
           <div>
             <h4 className="font-display text-[15px] font-medium text-white mb-3 md:mb-4">Enlaces rápidos</h4>
             <ul className="space-y-2 md:space-y-2.5 text-[14px]">
-              <li><Link href="/" className="hover:text-white transition-colors">Inicio</Link></li>
-              <li><Link href="/quienes-somos" className="hover:text-white transition-colors">Nosotros</Link></li>
-              <li><Link href="/portafolio" className="hover:text-white transition-colors">Portafolio</Link></li>
-              <li><Link href="/contacto" className="hover:text-white transition-colors">Contáctenos</Link></li>
+              <li><Link href="/" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Inicio</Link></li>
+              <li><Link href="/quienes-somos" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Nosotros</Link></li>
+              <li><Link href="/portafolio" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Portafolio</Link></li>
+              <li><Link href="/contacto" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Contáctenos</Link></li>
             </ul>
           </div>
 
@@ -46,8 +46,8 @@ export default function Footer() {
           <div>
             <h4 className="font-display text-[15px] font-medium text-white mb-3 md:mb-4">Nuestros servicios</h4>
             <ul className="space-y-2 md:space-y-2.5 text-[14px]">
-              <li><Link href="/portafolio" className="hover:text-white transition-colors">Alquiler de equipos</Link></li>
-              <li><Link href="/portafolio" className="hover:text-white transition-colors">Oxígeno domiciliario</Link></li>
+              <li><Link href="/portafolio" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Alquiler de equipos</Link></li>
+              <li><Link href="/portafolio" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Oxígeno domiciliario</Link></li>
             </ul>
           </div>
 
@@ -59,21 +59,21 @@ export default function Footer() {
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => clicWhatsapp('footer')}
-              className="inline-flex items-center gap-2 bg-[#128C7E] hover:bg-[#0f7566] transition-colors text-white px-4.5 py-2.5 rounded-md text-[14px] font-medium mb-4"
+              className="inline-flex items-center gap-2 bg-whatsapp hover:bg-whatsapp-oscuro transition-colors text-white px-5 h-11 rounded-full text-[14px] font-medium mb-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cian"
             >
               <WhatsappIcon size={16} /> Escríbenos por WhatsApp
             </a>
             <ul className="space-y-2 md:space-y-2.5 text-[14px]">
               <li className="flex items-start gap-2">
-                <MapPin size={15} className="text-[#1E9FC4] flex-shrink-0 mt-0.5" />
+                <MapPin size={15} className="text-cian flex-shrink-0 mt-0.5" />
                 <span>Calle 14C # 20-14 Barrio La Popa, Valledupar - Cesar</span>
               </li>
               <li className="flex items-center gap-2">
-                <Phone size={15} className="text-[#1E9FC4] flex-shrink-0" />
+                <Phone size={15} className="text-cian flex-shrink-0" />
                 <span>310 3636481 · 310 3861480</span>
               </li>
               <li className="flex items-center gap-2">
-                <Mail size={15} className="text-[#1E9FC4] flex-shrink-0" />
+                <Mail size={15} className="text-cian flex-shrink-0" />
                 <span>ingemedicsas@hotmail.com</span>
               </li>
             </ul>
@@ -84,14 +84,14 @@ export default function Footer() {
             (fixed, bottom-5 right-5) no tape el copyright al hacer scroll al fondo. */}
         <div className="border-t border-white/10 pt-5 pb-20 md:pb-5 text-[13px] text-center">
           <div className="flex flex-wrap justify-center gap-x-5 gap-y-1.5 mb-3">
-            <Link href="/politica-de-datos" className="hover:text-white transition-colors">Política de tratamiento de datos</Link>
-            <Link href="/terminos" className="hover:text-white transition-colors">Términos y condiciones</Link>
+            <Link href="/politica-de-datos" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Política de tratamiento de datos</Link>
+            <Link href="/terminos" className="hover:text-white transition-colors focus-visible:outline-none focus-visible:text-white focus-visible:underline">Términos y condiciones</Link>
           </div>
           © {new Date().getFullYear()} Ingemedic de Colombia S.A.S.{EMPRESA.nit ? ` · NIT ${EMPRESA.nit}` : ''} · Todos los derechos reservados
           <span className="block md:inline md:before:content-['·'] md:before:mx-2 mt-1.5 md:mt-0">
             Desarrollado por{' '}
             <a href="https://sodet.co" target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 align-middle font-medium text-white hover:text-[#1E9FC4] transition-colors">
+              className="inline-flex items-center gap-1.5 align-middle font-medium text-white hover:text-cian transition-colors">
               <Image src="/images/sodet-icono.png" alt="" width={18} height={18} className="rounded" />
               SODET
             </a>

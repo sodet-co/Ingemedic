@@ -60,6 +60,40 @@ Lo que está sin resolver, ordenado por prioridad.
 
 # Entradas
 
+## 2026-12-03 — Rediseño visual del sitio público
+**Qué se hizo:** nuevo sistema visual en las 6 rutas públicas (/, /quienes-somos,
+/portafolio, /contacto, /politica-de-datos, /terminos), Header y Footer, sin
+cambiar contenido (verificado comparando texto, alts, enlaces y opciones del
+formulario antes/después). Movimiento tomado de fymebill.com con Framer Motion
+(aparición al entrar, secuencias, títulos palabra por palabra, parallax de la
+portada, inclinación leve con el mouse, línea de tiempo que se llena con el
+scroll en "¿Cómo funciona?"). De festivalestereopicnic.com: borde y píldora de
+color por categoría y partículas (burbujas) en las portadas. Todo respeta
+`prefers-reduced-motion`.
+**Decisiones de Sofía tras ver versiones:** ancho completo (hasta 1920px,
+márgenes 20/40/64px), no contenido centrado y angosto; una sola fuente, Plus
+Jakarta Sans (se descartaron Barlow Condensed, que chocaba con Poppins, y
+Poppins en títulos grandes, que se veía caricaturesca); un solo azul para
+títulos (marca-700, el cian nunca como texto); tarjetas alineadas, sin zigzag
+desnivelado; cifras sin sección sticky; las subpáginas sin franja de portada
+(encabezado compacto `EncabezadoPagina`, la portada grande es solo del Inicio);
+encabezados partidos en desktop (título a la izquierda, intro a la derecha:
+`EncabezadoPagina` y `EncabezadoSeccion`) para no dejar media pantalla vacía; `alt=""` en las fotos de las tarjetas
+de equipos del Inicio (el nombre va al lado y se leía dos veces).
+**Además:** campos de /contacto a 16px en celular (el iPhone hacía zoom),
+placeholders y verde de WhatsApp oscurecidos para contraste AA, labels
+asociados a sus campos, jerarquía de títulos corregida.
+**Archivos:** `package.json` (`motion` 14.12.0 fija), `app/layout.js`,
+`app/globals.css` (colores `marca-*`, de categoría, `whatsapp`; animaciones
+`.entrada*`, `.burbuja`), `app/LandingPage.js`, `app/quienes-somos/page.js`,
+`app/portafolio/page.js`, `app/contacto/page.js`, `components/Header.js`,
+`components/Footer.js`, `components/PaginaLegal.js`, `components/sitio/*`
+(nuevo: estilos, movimiento, Revelar, EncabezadoPagina, EncabezadoSeccion, Particulas,
+TarjetaCategoria, Inclinable, categorias, IconoWhatsapp).
+**Pendiente:** `next build` no se corrió (el dev de Sofía estaba abierto);
+`npm audit` avisó de problemas al instalar `motion`, sin revisar; lista de
+observaciones de contenido entregada a Sofía, ninguna aplicada.
+
 ## 2026-12-03 — Sitio público sin la certificación INVIMA
 **Qué se hizo:** se quitó toda mención a la certificación INVIMA del sitio
 público: sello del hero y sección de la landing, bloque y tarjeta de

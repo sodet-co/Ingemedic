@@ -23,8 +23,96 @@ html {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   /* Solo para el sitio público (Header, Footer, landing) — el admin sigue con font-sans (Geist). */
-  --font-display: var(--font-poppins);
-  --font-body: var(--font-poppins);
+  --font-display: var(--font-jakarta);
+  --font-body: var(--font-jakarta);
+  /* Títulos protagonistas: la misma familia, en seminegrita */
+  --font-titulo: var(--font-jakarta);
+}
+
+/* ── SITIO PÚBLICO: colores de marca ──
+   Derivados de la paleta de CLAUDE.md (#1B3A6B es el 700). Los de categoría
+   (cian, verde, ámbar) traen su versión -tinta para texto: el tono base no
+   alcanza contraste AA como texto sobre blanco. */
+@theme {
+  --color-marca-50: #EEF3F9;
+  --color-marca-100: #DCE6F2;
+  --color-marca-200: #B9CBE3;
+  --color-marca-300: #8BA6CC;
+  --color-marca-500: #3A5F95;
+  --color-marca-600: #284B80;
+  --color-marca-700: #1B3A6B;
+  --color-marca-800: #142C52;
+  --color-marca-900: #0D1E39;
+  --color-tinta: #101F33;
+  --color-suave: #55677E;
+  --color-linea: #DDE5EE;
+  --color-fondo: #F5F8FB;
+  --color-rojo: #D81B43;
+  --color-rojo-oscuro: #B3143A;
+  --color-cian: #2EB5D4;
+  --color-cian-tinta: #0B6A80;
+  --color-cian-50: #E6F6FA;
+  --color-verde: #0F7B55;
+  --color-verde-tinta: #0B6146;
+  --color-verde-50: #E7F4EE;
+  --color-ambar: #B45309;
+  --color-ambar-tinta: #8F4207;
+  --color-ambar-50: #FDF1E6;
+  --color-whatsapp: #0E7A6D;
+  --color-whatsapp-oscuro: #0B6358;
+}
+
+/* Burbujas de la portada (componente Particulas): suben despacio y se
+   desvanecen. Solo transform y opacity. */
+@keyframes burbuja-subir {
+  0%   { transform: translate3d(0, 0, 0) scale(0.6); opacity: 0; }
+  15%  { opacity: var(--burbuja-opacidad, 0.7); }
+  85%  { opacity: var(--burbuja-opacidad, 0.7); }
+  100% { transform: translate3d(var(--burbuja-deriva, 0px), -140px, 0) scale(1); opacity: 0; }
+}
+.burbuja {
+  animation: burbuja-subir var(--burbuja-duracion, 9s) cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  animation-delay: var(--burbuja-retraso, 0s);
+  will-change: transform, opacity;
+}
+@keyframes destello {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50%      { opacity: 0.9;  transform: scale(1.15); }
+}
+.destello {
+  animation: destello var(--burbuja-duracion, 4s) ease-in-out infinite;
+  animation-delay: var(--burbuja-retraso, 0s);
+}
+/* Entrada de las portadas en cascada. En CSS y no con motion: corre desde el
+   primer pintado, sin esperar a que React hidrate (si no, el texto "salta"
+   tarde en celulares lentos). .entrada-solida no toca la opacidad: es para el
+   título principal, que debe verse desde el primer instante (LCP). */
+@keyframes entrada-subir {
+  from { opacity: 0; transform: translate3d(0, 18px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes entrada-deslizar {
+  from { transform: translate3d(0, 22px, 0); }
+  to   { transform: none; }
+}
+@keyframes entrada-foto {
+  from { opacity: 0; transform: translate3d(0, 28px, 0) scale(0.97); }
+  to   { opacity: 1; transform: none; }
+}
+.entrada, .entrada-solida, .entrada-foto {
+  animation-duration: 0.8s;
+  animation-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  animation-fill-mode: both;
+  animation-delay: var(--retraso, 0s);
+}
+.entrada { animation-name: entrada-subir; }
+.entrada-solida { animation-name: entrada-deslizar; }
+.entrada-foto { animation-name: entrada-foto; animation-duration: 1s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .burbuja, .destello { animation: none; opacity: 0; }
+  .entrada, .entrada-solida, .entrada-foto { animation: none; }
+  html { scroll-behavior: auto; }
 }
 
 /* Aquí había un bloque @media (prefers-color-scheme: dark) de la plantilla

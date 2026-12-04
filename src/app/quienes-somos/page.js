@@ -1,300 +1,232 @@
 'use client'
+import { useRef } from 'react'
+import { MotionConfig, motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
+import { sitio } from '@/components/sitio/estilos'
+import { CATEGORIAS } from '@/components/sitio/categorias'
+import { Revelar, Escalonado, ItemEscalonado, TituloPalabras } from '@/components/sitio/Revelar'
+import EncabezadoPagina from '@/components/sitio/EncabezadoPagina'
+import TarjetaCategoria from '@/components/sitio/TarjetaCategoria'
+import EncabezadoSeccion from '@/components/sitio/EncabezadoSeccion'
 import {
   Target, Eye, ShieldCheck, Clock, Users, FileText,
   Headphones, ClipboardCheck, Truck, GraduationCap
 } from 'lucide-react'
 
+const POR_QUE = [
+  {
+    icon: ShieldCheck,
+    categoria: 'ventilacion',
+    titulo: 'Calidad y seguridad en cada servicio',
+    desc: 'Revisamos cada equipo antes de entregarlo y manejamos el oxígeno medicinal con protocolos de seguridad en su envasado, transporte e instalación.',
+  },
+  {
+    icon: Clock,
+    categoria: 'tecnico',
+    titulo: 'Atención de lunes a sábado',
+    desc: 'Lunes de 8:00 a.m. a 12:00 p.m. y de 2:00 a 6:00 p.m.; martes a viernes de 8:00 a.m. a 12:00 p.m. y de 2:00 a 5:30 p.m.; sábados de 8:00 a.m. a 12:00 p.m.',
+  },
+  {
+    icon: Users,
+    categoria: 'oxigeno',
+    titulo: 'Equipo técnico especializado',
+    desc: 'Contamos con personal capacitado en el manejo, mantenimiento y asesoría de equipos médicos domiciliarios, garantizando una atención segura, precisa y humanizada en cada visita.',
+  },
+]
+
+const PASOS = [
+  {
+    icon: Headphones,
+    titulo: 'Contacto Inicial y Asesoría Personalizada',
+    desc: 'El cliente se comunica con nosotros a través de nuestros canales de atención disponibles. Nuestro equipo especializado escucha la necesidad del paciente, ya sea por prescripción médica o requerimiento institucional, y orienta sobre el servicio más adecuado según su condición clínica.',
+  },
+  {
+    icon: ClipboardCheck,
+    titulo: 'Evaluación y Verificación de Requisitos',
+    desc: 'Se verifican los documentos necesarios para la prestación del servicio, incluyendo la orden médica o fórmula que justifica el suministro de oxígeno medicinal o el uso de equipos domiciliarios, conforme a la normativa sanitaria vigente.',
+  },
+  {
+    icon: FileText,
+    titulo: 'Cotización y Acuerdo del Servicio',
+    desc: 'Se presenta al cliente una propuesta clara con las condiciones del servicio, tarifas de alquiler o venta de equipos y frecuencia de suministro de oxígeno, asegurando transparencia y cumplimiento regulatorio en cada acuerdo.',
+  },
+  {
+    icon: Truck,
+    titulo: 'Instalación y Entrega',
+    desc: 'Nuestro equipo técnico realiza la entrega e instalación de los equipos médicos directamente en el domicilio del paciente, verificando su correcto funcionamiento y garantizando condiciones seguras de uso. El suministro de oxígeno medicinal se realiza bajo protocolos estrictos de transporte y manipulación.',
+  },
+  {
+    icon: GraduationCap,
+    titulo: 'Capacitación al Paciente y su Familia',
+    desc: 'Brindamos una inducción completa al paciente y sus cuidadores sobre el manejo adecuado de los equipos, medidas de seguridad en el hogar y uso correcto del oxígeno medicinal, promoviendo una atención domiciliaria segura y efectiva.',
+  },
+  {
+    icon: Clock,
+    titulo: 'Seguimiento y Soporte Continuo',
+    desc: 'Realizamos acompañamiento periódico para verificar el estado de los equipos, la evolución del servicio y la satisfacción del paciente. Ante cualquier eventualidad, nuestro equipo técnico responde de manera oportuna dentro de nuestro horario de atención, de lunes a sábado.',
+  },
+]
+// Color del ícono de cada paso, en orden (ritmo visual)
+const COLORES_PASOS = ['oxigeno', 'ventilacion', 'tecnico', 'succion', 'oxigeno', 'ventilacion']
+
+// Línea de tiempo de "¿Cómo funciona?": la línea se llena con el scroll
+// (patrón de la referencia fymebill). Con movimiento reducido queda llena.
+function LineaDeTiempo() {
+  const ref = useRef(null)
+  const reducir = useReducedMotion()
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 75%', 'end 60%'] })
+  const llenado = useTransform(scrollYProgress, [0, 1], reducir ? [1, 1] : [0, 1])
+
+  return (
+    <ol ref={ref} className="relative space-y-5 md:space-y-6">
+      {/* Riel y su relleno, centrados con los círculos de número (w-10/w-12) */}
+      <span aria-hidden="true" className="absolute left-[19px] md:left-[23px] top-5 md:top-6 bottom-5 w-[2px] rounded-full bg-linea" />
+      <motion.span aria-hidden="true" style={{ scaleY: llenado }} className="absolute left-[19px] md:left-[23px] top-5 md:top-6 bottom-5 w-[2px] rounded-full bg-cian origin-top" />
+      {PASOS.map((paso, i) => {
+        const cat = CATEGORIAS[COLORES_PASOS[i]]
+        return (
+          <Revelar key={paso.titulo} como="li" className="relative flex gap-3 md:gap-6">
+            {/* En el último paso, tapa el riel por debajo del círculo: la línea termina en el 06 */}
+            {i === PASOS.length - 1 && <span aria-hidden="true" className="absolute left-[16px] md:left-[20px] top-10 md:top-12 bottom-0 w-2 bg-fondo" />}
+            <span className="relative z-10 flex-shrink-0 w-10 h-10 md:w-12 md:h-12 rounded-full bg-white border-2 border-marca-700 grid place-items-center font-titulo font-semibold text-[14px] md:text-[16px] text-marca-700">
+              {String(i + 1).padStart(2, '0')}
+            </span>
+            <div className="flex-1 min-w-0 rounded-[22px] border-2 border-linea bg-white p-5 md:p-7 transition-colors duration-300 hover:border-marca-200">
+              <div className="flex items-start gap-4">
+                <div className={`hidden sm:grid w-12 h-12 flex-shrink-0 rounded-2xl place-items-center ${cat.icono}`}>
+                  <paso.icon size={24} strokeWidth={2} />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="font-body text-[18px] md:text-[19px] font-semibold tracking-[-0.01em] text-marca-700 mb-2 leading-snug">{paso.titulo}</h3>
+                  <p className="text-[15px] leading-relaxed text-suave">{paso.desc}</p>
+                </div>
+              </div>
+            </div>
+          </Revelar>
+        )
+      })}
+    </ol>
+  )
+}
+
 export default function QuienesSomosPage() {
   return (
-    <div className="min-h-screen bg-white text-slate-800 font-body selection:bg-blue-600 selection:text-white">
-      <Header />
+    <MotionConfig reducedMotion="user">
+      <div className="font-body min-h-screen bg-white text-tinta">
+        <Header />
 
-      {/* Hero Banner Quiénes Somos */}
-      <section className="bg-gradient-to-br from-[#0B2656] via-[#0D2E68] to-[#071C40] text-white py-16 lg:py-24">
-        <div className="max-w-7xl mx-auto px-4 md:px-8 text-center max-w-3xl">
-          <div className="inline-block px-4 py-1.5 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-200 text-xs font-medium uppercase tracking-wider mb-4">
-            INGEMEDIC DE COLOMBIA S.A.S.
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-medium tracking-[-0.025em] mb-6">
-            Más de 13 años cuidando la salud de la región del Cesar
-          </h1>
-          <p className="text-sm sm:text-base font-light text-blue-100/90 leading-relaxed">
-            Somos una empresa colombiana especializada en la producción de oxígeno medicinal y la comercialización de equipos biomédicos.
-          </p>
-        </div>
-      </section>
+        <EncabezadoPagina
+          antetitulo="INGEMEDIC DE COLOMBIA S.A.S."
+          titulo="Más de 13 años cuidando la salud de la región del Cesar"
+          intro="Somos una empresa colombiana especializada en la producción de oxígeno medicinal y la comercialización de equipos biomédicos."
+        />
 
-      {/* Historia & Presentación */}
-      <section className="max-w-[1920px] mx-auto px-4 md:px-10 2xl:px-16 py-20">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
-          <div>
-            <span className="text-xs font-medium text-blue-600 uppercase tracking-widest">Nuestra Historia</span>
-            <h2 className="text-3xl font-medium tracking-[-0.02em] text-[#0B2656] mt-2 mb-4">
-              Compromiso, Calidad y Humanización en la Salud
-            </h2>
-            <div className="w-14 h-1 rounded-full bg-blue-600 mb-6" />
-            <p className="text-sm text-slate-600 leading-relaxed mb-4 sm:text-justify">
-              <strong className="font-medium">INGEMEDIC DE COLOMBIA S.A.S.</strong> nació con la misión de proporcionar soluciones integrales de oxigenoterapia y tecnología biomédica para pacientes en hospitalización domiciliaria.
-            </p>
-            <p className="text-sm text-slate-600 leading-relaxed mb-6 sm:text-justify">
-              Con sede principal en Valledupar, cubrimos las necesidades respiratorias de más de 20.000 pacientes con un equipo técnico capacitado y vehículos adecuados para el transporte seguro de gases medicinales.
-            </p>
+        {/* ── HISTORIA ── */}
+        <section className="bg-white pt-14 md:pt-20 pb-20 md:pb-28">
+          <div className={`${sitio.contenedor} grid grid-cols-1 lg:grid-cols-2 gap-12 lg:gap-16 items-center`}>
+            <div>
+              <Revelar><span className={sitio.rotulo}>Nuestra Historia</span></Revelar>
+              <TituloPalabras texto="Compromiso, Calidad y Humanización en la Salud" className={sitio.tituloSeccion} />
+              <Revelar retraso={0.1} className="mt-6 space-y-4 text-[16px] md:text-[17px] leading-relaxed text-suave max-w-2xl">
+                <p>
+                  <strong className="font-semibold text-marca-700">INGEMEDIC DE COLOMBIA S.A.S.</strong> nació con la misión de proporcionar soluciones integrales de oxigenoterapia y tecnología biomédica para pacientes en hospitalización domiciliaria.
+                </p>
+                <p>
+                  Con sede principal en Valledupar, cubrimos las necesidades respiratorias de más de 20.000 pacientes con un equipo técnico capacitado y vehículos adecuados para el transporte seguro de gases medicinales.
+                </p>
+              </Revelar>
 
-            <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-200">
-              <div className="flex flex-col">
-                <span className="text-3xl font-medium tracking-[-0.02em] text-[#0B2656]">+ 20.000</span>
-                <span className="text-xs text-slate-500 font-medium mt-0.5">Pacientes atendidos</span>
-              </div>
-              <div className="flex flex-col">
-                <span className="text-3xl font-medium tracking-[-0.02em] text-[#0B2656]">+ 13 Años</span>
-                <span className="text-xs text-slate-500 font-medium mt-0.5">De experiencia en el sector</span>
-              </div>
+              <Escalonado className="grid grid-cols-2 gap-4 mt-8 max-w-xl">
+                {[['+ 20.000', 'Pacientes atendidos', 'oxigeno'], ['+ 13 Años', 'De experiencia en el sector', 'ventilacion']].map(([valor, label, c]) => (
+                  <ItemEscalonado key={label}>
+                    <div className={`h-full rounded-[20px] border-2 bg-white p-5 ${CATEGORIAS[c].borde}`}>
+                      <span aria-hidden="true" className={`block w-9 h-1.5 rounded-full mb-4 ${CATEGORIAS[c].barra}`} />
+                      <span className="block font-titulo font-semibold text-marca-700 text-[26px] min-[400px]:text-[30px] md:text-[34px] leading-none tracking-[-0.035em] whitespace-nowrap">{valor}</span>
+                      <span className="block mt-2 text-[14px] leading-snug text-suave">{label}</span>
+                    </div>
+                  </ItemEscalonado>
+                ))}
+              </Escalonado>
             </div>
-          </div>
 
-          <div className="rounded-3xl overflow-hidden shadow-2xl border border-slate-200 aspect-[4/3]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/images/ingemedic-senor.jpg"
-              alt="Atención médica Ingemedic"
-              className="w-full h-full object-cover"
+            <Revelar variante="escala" className="relative">
+              <div aria-hidden="true" className="absolute inset-0 translate-x-3 translate-y-3 md:translate-x-5 md:translate-y-5 rounded-[28px] border-2 border-cian" />
+              <div className="relative rounded-[28px] overflow-hidden border border-linea aspect-[4/3] shadow-[0_32px_64px_-32px_rgba(27,58,107,0.5)]">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/ingemedic-senor.jpg"
+                  alt="Atención médica Ingemedic"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            </Revelar>
+          </div>
+        </section>
+
+        {/* ── MISIÓN Y VISIÓN ── */}
+        <section className={`bg-fondo ${sitio.seccion}`}>
+          <Escalonado className={`${sitio.contenedor} grid grid-cols-1 md:grid-cols-2 gap-5 md:gap-6`}>
+            {[
+              { icon: Target, titulo: 'MISIÓN', categoria: 'ventilacion', texto: 'Somos una empresa especializada en el suministro y comercialización de oxígeno medicinal y en el alquiler, mantenimiento y calibración de equipos Biomédicos para la hospitalización domiciliaria, enfocada en mejorar la calidad de vida de las personas en el departamento del Cesar.' },
+              { icon: Eye, titulo: 'VISIÓN', categoria: 'oxigeno', texto: 'Para el año 2027 Ingemedic planea ser la empresa líder en el departamento del Cesar en el suministro y comercialización de oxígeno medicinal y equipos biomédicos para la hospitalización domiciliaria.' },
+            ].map(b => (
+              <ItemEscalonado key={b.titulo}>
+                <TarjetaCategoria categoria={b.categoria} className="p-7 md:p-10">
+                  <div className="flex items-center gap-4 mb-5">
+                    <div className={`w-12 h-12 flex-shrink-0 rounded-2xl grid place-items-center ${CATEGORIAS[b.categoria].icono}`}>
+                      <b.icon size={24} strokeWidth={2} />
+                    </div>
+                    <h3 className="font-titulo text-[22px] md:text-[24px] font-semibold tracking-[0.02em] text-marca-700">{b.titulo}</h3>
+                  </div>
+                  <p className="text-[16px] md:text-[17px] leading-relaxed text-suave">{b.texto}</p>
+                </TarjetaCategoria>
+              </ItemEscalonado>
+            ))}
+          </Escalonado>
+        </section>
+
+        {/* ── ¿POR QUÉ ELEGIRNOS? ── */}
+        <section className={`bg-white ${sitio.seccion}`}>
+          <div className={sitio.contenedor}>
+            <EncabezadoSeccion
+              titulo="¿Por qué elegirnos?"
+              intro="En Ingemedic de Colombia S.A.S. nos diferenciamos por ofrecer un servicio responsable, técnicamente respaldado y orientado al bienestar del paciente. Estas son las razones por las que clientes, instituciones de salud y familias colombianas confían en nosotros:"
             />
+            <Escalonado className="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-6">
+              {POR_QUE.map(p => (
+                <ItemEscalonado key={p.titulo}>
+                  <TarjetaCategoria categoria={p.categoria} className="p-7 md:p-8 md:flex md:items-start md:gap-6 lg:block transition-transform duration-300 hover:-translate-y-1">
+                    <div className={`w-12 h-12 flex-shrink-0 rounded-2xl grid place-items-center mb-6 md:mb-0 lg:mb-6 ${CATEGORIAS[p.categoria].icono}`}>
+                      <p.icon size={24} strokeWidth={2} />
+                    </div>
+                    <div>
+                      <h3 className="font-body text-[19px] font-semibold tracking-[-0.01em] text-marca-700 mb-2">{p.titulo}</h3>
+                      <p className="text-[15px] leading-relaxed text-suave">{p.desc}</p>
+                    </div>
+                  </TarjetaCategoria>
+                </ItemEscalonado>
+              ))}
+            </Escalonado>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Misión y Visión */}
-      <section className="bg-slate-50 py-20 border-y border-slate-200">
-        <div className="max-w-[1920px] mx-auto px-4 md:px-10 2xl:px-16 grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm flex flex-col items-center text-center">
-            <div className="w-16 h-16 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mb-4">
-              <Target size={28} />
+        {/* ── ¿CÓMO FUNCIONA? — título fijo a la izquierda (desktop) y línea de tiempo ── */}
+        <section className={`bg-fondo ${sitio.seccion}`}>
+          <div className={`${sitio.contenedor} grid grid-cols-1 lg:grid-cols-[0.8fr_1.2fr] gap-10 lg:gap-16 items-start`}>
+            <div className="lg:sticky lg:top-28">
+              <div className={sitio.raya} aria-hidden="true" />
+              <TituloPalabras texto="¿CÓMO FUNCIONA?" className={sitio.tituloSeccion} />
+              <Revelar como="p" retraso={0.15} className={`mt-4 ${sitio.introSeccion}`}>
+                En <span className="font-medium text-marca-700">Ingemedic de Colombia S.A.S.</span> acompañamos al paciente y su familia desde el primer contacto hasta la entrega y seguimiento del servicio. Nuestro proceso es <strong className="font-semibold text-marca-700">simple, ágil y seguro</strong>.
+              </Revelar>
             </div>
-            <h3 className="text-xl font-medium tracking-[-0.01em] text-[#0B2656] mb-3 uppercase">MISIÓN</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed sm:text-justify">
-              Somos una empresa especializada en el suministro y comercialización de oxígeno medicinal y en el alquiler, mantenimiento y calibración de equipos Biomédicos para la hospitalización domiciliaria, enfocada en mejorar la calidad de vida de las personas en el departamento del Cesar.
-            </p>
+            <LineaDeTiempo />
           </div>
+        </section>
 
-          <div className="bg-white rounded-3xl p-8 border border-slate-200 shadow-sm flex flex-col items-center text-center">
-            <div className="w-16 h-16 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mb-4">
-              <Eye size={28} />
-            </div>
-            <h3 className="text-xl font-medium tracking-[-0.01em] text-[#0B2656] mb-3 uppercase">VISIÓN</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed sm:text-justify">
-              Para el año 2027 Ingemedic planea ser la empresa líder en el departamento del Cesar en el suministro y comercialización de oxígeno medicinal y equipos biomédicos para la hospitalización domiciliaria.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ── SECCIÓN ¿POR QUÉ ELEGIRNOS? ── */}
-      <section className="max-w-[1920px] mx-auto px-4 md:px-10 2xl:px-16 py-20">
-        <div className="mb-10 text-left max-w-4xl">
-          <h2 className="text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-[#0B2656] uppercase mb-4">
-            ¿Por qué elegirnos?
-          </h2>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            En Ingemedic de Colombia S.A.S. nos diferenciamos por ofrecer un servicio responsable, técnicamente respaldado y orientado al bienestar del paciente. Estas son las razones por las que clientes, instituciones de salud y familias colombianas confían en nosotros:
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {/* Card 1: Calidad y seguridad */}
-          <div className="bg-white border border-slate-200/90 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all flex flex-col items-center text-center">
-            <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-6 shadow-inner">
-              <ShieldCheck size={26} />
-            </div>
-            <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-3">
-              Calidad y seguridad en cada servicio
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Revisamos cada equipo antes de entregarlo y manejamos el oxígeno medicinal con protocolos de seguridad en su envasado, transporte e instalación.
-            </p>
-          </div>
-
-          {/* Card 2: Horario de atención */}
-          <div className="bg-white border border-slate-200/90 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all flex flex-col items-center text-center">
-            <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-6 shadow-inner">
-              <Clock size={26} />
-            </div>
-            <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-3">
-              Atención de lunes a sábado
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Lunes de 8:00 a.m. a 12:00 p.m. y de 2:00 a 6:00 p.m.; martes a viernes de 8:00 a.m. a 12:00 p.m. y de 2:00 a 5:30 p.m.; sábados de 8:00 a.m. a 12:00 p.m.
-            </p>
-          </div>
-
-          {/* Card 3: Equipo técnico especializado */}
-          <div className="bg-white border border-slate-200/90 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all flex flex-col items-center text-center">
-            <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-6 shadow-inner">
-              <Users size={26} />
-            </div>
-            <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-3">
-              Equipo técnico especializado
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Contamos con personal capacitado en el manejo, mantenimiento y asesoría de equipos médicos domiciliarios, garantizando una atención segura, precisa y humanizada en cada visita.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* ── SECCIÓN ¿CÓMO FUNCIONA? (DISEÑO EXACTO SEGÚN REFERENCIA) ── */}
-      <section className="bg-[#F8FAFC] py-20 border-y border-slate-200/80 overflow-hidden">
-        <div className="max-w-[1920px] mx-auto px-4 md:px-10 2xl:px-16">
-          <div className="mb-14 text-left max-w-4xl">
-            <h2 className="text-3xl sm:text-4xl font-medium tracking-[-0.02em] text-[#1D4ED8] mb-2 uppercase">
-              ¿CÓMO FUNCIONA?
-            </h2>
-            <div className="w-20 h-1.5 rounded-full bg-[#1D4ED8] mb-5" />
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-              En <span className="font-medium text-slate-800">Ingemedic de Colombia S.A.S.</span> acompañamos al paciente y su familia desde el primer contacto hasta la entrega y seguimiento del servicio. Nuestro proceso es <strong className="text-[#1D4ED8] font-semibold">simple, ágil y seguro</strong>.
-            </p>
-          </div>
-
-          <div className="relative max-w-6xl mx-auto">
-            {/* Dashed Connecting Lines in Desktop View */}
-            <svg
-              className="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-10"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <line x1="48%" y1="70" x2="52%" y2="185" stroke="#1D4ED8" strokeWidth="2.5" strokeDasharray="8 8" />
-              <line x1="52%" y1="225" x2="48%" y2="340" stroke="#1D4ED8" strokeWidth="2.5" strokeDasharray="8 8" />
-              <line x1="48%" y1="380" x2="52%" y2="495" stroke="#1D4ED8" strokeWidth="2.5" strokeDasharray="8 8" />
-              <line x1="52%" y1="535" x2="48%" y2="650" stroke="#1D4ED8" strokeWidth="2.5" strokeDasharray="8 8" />
-              <line x1="48%" y1="690" x2="52%" y2="805" stroke="#1D4ED8" strokeWidth="2.5" strokeDasharray="8 8" />
-            </svg>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-y-10 lg:gap-y-12 gap-x-12 lg:gap-x-16 items-start">
-              {/* STEP 01 - Left */}
-              <div className="relative group">
-                <div className="absolute -top-4 -right-2 lg:-right-5 w-12 h-12 rounded-full bg-[#1D4ED8] text-white font-medium text-lg flex items-center justify-center shadow-lg border-2 border-white z-20 group-hover:scale-110 transition-transform">
-                  01
-                </div>
-                <div className="bg-white rounded-[22px] border border-blue-200/90 p-6 sm:p-7 shadow-[0_4px_20px_rgba(29,78,216,0.06)] hover:shadow-xl hover:border-blue-400 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-50/80 border border-blue-100 flex items-center justify-center flex-shrink-0 text-[#1D4ED8]">
-                    <Headphones size={32} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-2 leading-snug">
-                      Contacto Inicial y Asesoría Personalizada
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      El cliente se comunica con nosotros a través de nuestros canales de atención disponibles. Nuestro equipo especializado escucha la necesidad del paciente, ya sea por prescripción médica o requerimiento institucional, y orienta sobre el servicio más adecuado según su condición clínica.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* STEP 02 - Right */}
-              <div className="relative group lg:mt-24">
-                <div className="absolute -top-4 -left-2 lg:-left-5 w-12 h-12 rounded-full bg-[#1D4ED8] text-white font-medium text-lg flex items-center justify-center shadow-lg border-2 border-white z-20 group-hover:scale-110 transition-transform">
-                  02
-                </div>
-                <div className="bg-white rounded-[22px] border border-blue-200/90 p-6 sm:p-7 shadow-[0_4px_20px_rgba(29,78,216,0.06)] hover:shadow-xl hover:border-blue-400 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-50/80 border border-blue-100 flex items-center justify-center flex-shrink-0 text-[#1D4ED8]">
-                    <ClipboardCheck size={32} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-2 leading-snug">
-                      Evaluación y Verificación de Requisitos
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      Se verifican los documentos necesarios para la prestación del servicio, incluyendo la orden médica o fórmula que justifica el suministro de oxígeno medicinal o el uso de equipos domiciliarios, conforme a la normativa sanitaria vigente.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* STEP 03 - Left */}
-              <div className="relative group">
-                <div className="absolute -top-4 -right-2 lg:-right-5 w-12 h-12 rounded-full bg-[#1D4ED8] text-white font-medium text-lg flex items-center justify-center shadow-lg border-2 border-white z-20 group-hover:scale-110 transition-transform">
-                  03
-                </div>
-                <div className="bg-white rounded-[22px] border border-blue-200/90 p-6 sm:p-7 shadow-[0_4px_20px_rgba(29,78,216,0.06)] hover:shadow-xl hover:border-blue-400 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-50/80 border border-blue-100 flex items-center justify-center flex-shrink-0 text-[#1D4ED8]">
-                    <FileText size={32} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-2 leading-snug">
-                      Cotización y Acuerdo del Servicio
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      Se presenta al cliente una propuesta clara con las condiciones del servicio, tarifas de alquiler o venta de equipos y frecuencia de suministro de oxígeno, asegurando transparencia y cumplimiento regulatorio en cada acuerdo.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* STEP 04 - Right */}
-              <div className="relative group lg:mt-24">
-                <div className="absolute -top-4 -left-2 lg:-left-5 w-12 h-12 rounded-full bg-[#1D4ED8] text-white font-medium text-lg flex items-center justify-center shadow-lg border-2 border-white z-20 group-hover:scale-110 transition-transform">
-                  04
-                </div>
-                <div className="bg-white rounded-[22px] border border-blue-200/90 p-6 sm:p-7 shadow-[0_4px_20px_rgba(29,78,216,0.06)] hover:shadow-xl hover:border-blue-400 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-50/80 border border-blue-100 flex items-center justify-center flex-shrink-0 text-[#1D4ED8]">
-                    <Truck size={32} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-2 leading-snug">
-                      Instalación y Entrega
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      Nuestro equipo técnico realiza la entrega e instalación de los equipos médicos directamente en el domicilio del paciente, verificando su correcto funcionamiento y garantizando condiciones seguras de uso. El suministro de oxígeno medicinal se realiza bajo protocolos estrictos de transporte y manipulación.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* STEP 05 - Left */}
-              <div className="relative group">
-                <div className="absolute -top-4 -right-2 lg:-right-5 w-12 h-12 rounded-full bg-[#1D4ED8] text-white font-medium text-lg flex items-center justify-center shadow-lg border-2 border-white z-20 group-hover:scale-110 transition-transform">
-                  05
-                </div>
-                <div className="bg-white rounded-[22px] border border-blue-200/90 p-6 sm:p-7 shadow-[0_4px_20px_rgba(29,78,216,0.06)] hover:shadow-xl hover:border-blue-400 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-50/80 border border-blue-100 flex items-center justify-center flex-shrink-0 text-[#1D4ED8]">
-                    <GraduationCap size={32} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-2 leading-snug">
-                      Capacitación al Paciente y su Familia
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      Brindamos una inducción completa al paciente y sus cuidadores sobre el manejo adecuado de los equipos, medidas de seguridad en el hogar y uso correcto del oxígeno medicinal, promoviendo una atención domiciliaria segura y efectiva.
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* STEP 06 - Right */}
-              <div className="relative group lg:mt-24">
-                <div className="absolute -top-4 -left-2 lg:-left-5 w-12 h-12 rounded-full bg-[#1D4ED8] text-white font-medium text-lg flex items-center justify-center shadow-lg border-2 border-white z-20 group-hover:scale-110 transition-transform">
-                  06
-                </div>
-                <div className="bg-white rounded-[22px] border border-blue-200/90 p-6 sm:p-7 shadow-[0_4px_20px_rgba(29,78,216,0.06)] hover:shadow-xl hover:border-blue-400 transition-all duration-300 flex flex-col sm:flex-row items-start sm:items-center gap-5">
-                  <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-blue-50/80 border border-blue-100 flex items-center justify-center flex-shrink-0 text-[#1D4ED8] relative">
-                    <Clock size={32} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-2 leading-snug">
-                      Seguimiento y Soporte Continuo
-                    </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                      Realizamos acompañamiento periódico para verificar el estado de los equipos, la evolución del servicio y la satisfacción del paciente. Ante cualquier eventualidad, nuestro equipo técnico responde de manera oportuna dentro de nuestro horario de atención, de lunes a sábado.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <Footer />
-    </div>
+        <Footer />
+      </div>
+    </MotionConfig>
   )
 }

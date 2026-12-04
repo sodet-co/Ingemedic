@@ -1,4 +1,4 @@
-import { Geist, Geist_Mono, Poppins } from "next/font/google";
+import { Geist, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
@@ -14,14 +14,14 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-// Solo para el sitio público (Header, Footer, landing) — el admin sigue con
-// Geist (font-sans) sin cambios. Ver globals.css: font-display/font-body.
-// Poppins, igual que sodet.co: títulos en 500, cuerpo en 400, textos
-// introductorios en 300. No se carga 700: el sitio no usa negrilla fuerte.
-const poppins = Poppins({
-  variable: "--font-poppins",
+// Solo para el sitio público (Header, Footer, páginas públicas) — el panel
+// sigue con Geist (font-sans). Ver globals.css: font-display/font-body/font-titulo.
+// Plus Jakarta Sans: títulos en 600, cuerpo en 400, introducciones en 300.
+// Antes era Poppins: en títulos grandes se veía caricaturesca (letras muy redondas).
+const jakarta = Plus_Jakarta_Sans({
+  variable: "--font-jakarta",
   subsets: ["latin"],
-  weight: ["300", "400", "500", "600"],
+  weight: ["300", "400", "500", "600", "700"],
 });
 
 // Solo tema claro — ver globals.css (evita el fondo negro en celulares en modo oscuro)
@@ -73,7 +73,7 @@ export default function RootLayout({ children }) {
     // la clase `tema-oscuro` a <html> antes de que React hidrate
     <html
       lang="es"
-      className={`${geistSans.variable} ${geistMono.variable} ${poppins.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${jakarta.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
