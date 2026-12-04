@@ -41,7 +41,6 @@ export const EMPRESA = {
     region: 'Cesar',
     pais: 'CO',
   },
-  invima: { resolucion: '2026013255', vigencia: 'Abril de 2029', url: 'https://www.invima.gov.co/establecimiento/2345g-ingemedic-de-colombia-sas' },
 }
 
 // Horario de atención: lo muestran el pie de página, Inicio, Nosotros y

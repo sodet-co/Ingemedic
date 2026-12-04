@@ -60,12 +60,30 @@ Lo que está sin resolver, ordenado por prioridad.
 
 # Entradas
 
+## 2026-12-03 — Sitio público sin la certificación INVIMA
+**Qué se hizo:** se quitó toda mención a la certificación INVIMA del sitio
+público: sello del hero y sección de la landing, bloque y tarjeta de
+Nosotros, metadatos (título/descripción), FAQs (incluida la de BPM),
+opción del formulario de contacto, enlace en Términos, `EMPRESA.invima`,
+el logo `logo-invima-oficial.png` y la etiqueta de la imagen para compartir
+(`opengraph-image.jpg`, editada sobre la existente).
+**Por qué:** la empresa aún no tiene la certificación. Si llega, la
+resolución y vigencia viejas eran 2026013255 / abril de 2029: confirmarlas
+antes de volver a publicarlas.
+**Archivos:** `app/LandingPage.js`, `app/page.js`,
+`app/quienes-somos/{page,layout}.js`, `app/contacto/page.js`,
+`app/terminos/page.js`, `components/landing/faqs.js`, `lib/sitio.js`,
+`app/opengraph-image.jpg`.
+**Pendiente:** WhatsApp/Facebook guardan en caché la vista previa vieja
+del enlace por un tiempo. La imagen para compartir todavía dice "servicio
+técnico 24/7", que no coincide con el horario de lunes a sábado.
+
 ## 2026-11-26 — Seguimiento del repartidor (última ubicación conocida)
 **Qué se hizo:** mientras el repartidor tiene una entrega en curso y la app abierta, su celular manda la ubicación a `ubicaciones_repartidor` (como mucho una por minuto, o antes si se movió 150 m; una de una al volver a la app). En Entregas (admin), la columna "En ruta" tiene **Mapa** (Leaflet + OpenStreetMap, `MapaRepartidores.js`) con la última ubicación de cada repartidor en ruta, y cada tarjeta en ruta dice "Última señal hace X min". Se refresca cada minuto. Gris si lleva más de 15 min sin señal.
 **Por qué así:** desde el navegador el celular no manda la ubicación con la app minimizada o la pantalla apagada (Waze abierto). Seguimiento continuo de verdad necesita una app instalada; esto es la última ubicación conocida.
 **Archivos:** `src/lib/seguimiento.js` (nuevo), `src/components/entregas/MapaRepartidores.js` (nuevo), `entregas/{page,EntregasClient,EntregasRepartidorClient}.js`.
-**SQL:** tabla `ubicaciones_repartidor` con RLS (`autenticados_todo`). El código se subió antes del SQL a propósito: sin la tabla no se guarda nada y el mapa dice que no hay señal, sin errores.
-**Pendiente:** correr el SQL · probar con un repartidor en la calle · la tabla crece (≈ 1 fila/min por repartidor en ruta): borrar lo de más de 30 días de vez en cuando (consulta en el SQL) · no se vio el mapa en el navegador.
+**SQL:** tabla `ubicaciones_repartidor` con RLS (`autenticados_todo`) e índices por repartidor y fecha. Corrido por Sofía el 2026-11-26.
+**Pendiente:** probar con un repartidor en la calle · la tabla crece (≈ 1 fila/min por repartidor en ruta): borrar lo de más de 30 días de vez en cuando (consulta en el SQL) · no se vio el mapa en el navegador.
 
 ## 2026-11-26 — Ubicación exacta de la entrega
 **Qué se hizo:** cuando el repartidor finaliza una entrega o una visita (vista del repartidor), el celular da su ubicación (si hay permiso; se pide al abrir el cierre para que el GPS alcance). Queda en la entrega (`entregas.ubicacion_*`, la prueba: en el tablero de admin, "Ver" junto a quien recibió) y, si la precisión es de 100 m o menos, en el paciente (o el cliente si no hay paciente) en `ubicacion_lat/lng/precision/fecha`. Desde ahí Waze y Maps van al punto exacto en vez de buscar la dirección escrita (`lib/mapas.js` con `punto`). Desde la oficina (vista de admin) no se guarda: sería la ubicación de la oficina. Lógica en `src/lib/ubicacion.js`.

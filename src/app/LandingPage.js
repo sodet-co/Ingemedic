@@ -7,7 +7,7 @@ import Footer from '@/components/Footer'
 import { FAQS } from '@/components/landing/faqs'
 import { clicWhatsapp } from '@/lib/analitica'
 import {
-  Clock, ShieldCheck, Users2, ChevronRight, ChevronDown,
+  Clock, ShieldCheck, Users2, ChevronDown,
 } from 'lucide-react'
 
 const IMAGENES_HERO = [
@@ -32,7 +32,7 @@ const POR_QUE = [
   {
     icon: ShieldCheck,
     titulo: 'Equipos de alta calidad',
-    desc: 'Equipamiento biomédico certificado y sometido a control periódico.',
+    desc: 'Equipamiento biomédico revisado y sometido a control periódico.',
   },
   {
     icon: Users2,
@@ -96,17 +96,6 @@ export default function LandingPage() {
                 Ver portafolio
               </Link>
             </div>
-
-            <a href="#certificacion-invima"
-              className="inline-flex items-center gap-3.5 mt-9 px-5 py-3.5 bg-[#E3F3F8] border border-[#C3E2ED] border-l-4 border-l-[#1E9FC4] rounded-lg hover:bg-[#DCEFF6] transition-colors">
-              <span className="w-11 h-11 flex-shrink-0 rounded-full bg-white border border-[#C3E2ED] grid place-items-center font-display text-[10px] font-medium text-[#1E9FC4]">
-                INVIMA
-              </span>
-              <span>
-                <span className="block font-display text-[15px] font-medium text-[#0E2A4D]">Certificados por INVIMA</span>
-                <span className="block text-[13px] text-[#5D6F86]">Resolución 2026013255 · vigente hasta abril de 2029</span>
-              </span>
-            </a>
           </div>
 
           <div className="relative aspect-[4/3.2] rounded-[10px] overflow-hidden border border-[#DDE5EE]">
@@ -198,35 +187,6 @@ export default function LandingPage() {
           </Link>
         </div>
       </div>
-
-      {/* ── CERTIFICACIÓN INVIMA ── */}
-      <section className="bg-white py-20 md:py-24" id="certificacion-invima">
-        <div className="max-w-[1920px] mx-auto px-5 md:px-10 2xl:px-16 grid grid-cols-1 md:grid-cols-[0.9fr_1.1fr] gap-11 md:gap-14 items-center">
-          <div className="aspect-[4/3] rounded-[10px] border border-[#DDE5EE] bg-white flex items-center justify-center p-10">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/logo-invima-oficial.png" alt="INVIMA — Instituto Nacional de Vigilancia de Medicamentos y Alimentos" className="max-h-28 w-auto object-contain" />
-          </div>
-          <div>
-            <div className="w-[52px] h-[3px] bg-[#1E9FC4] rounded-full mb-[18px]" />
-            <h2 className="font-display text-[28px] md:text-[34px] font-medium tracking-[-0.02em] text-[#0E2A4D]">Certificación INVIMA</h2>
-            <p className="mt-3.5 text-[16px] font-light text-[#5D6F86] leading-relaxed max-w-xl">
-              Ingemedic de Colombia S.A.S. está habilitada por el Instituto Nacional de Vigilancia de Medicamentos y Alimentos. Los datos de la resolución pueden consultarse directamente en el registro oficial.
-            </p>
-            <dl className="mt-6 border-t border-[#DDE5EE]">
-              {[['Resolución', '2026013255'], ['Vigencia', 'Abril de 2029'], ['Razón social', 'Ingemedic de Colombia S.A.S.']].map(([dt, dd]) => (
-                <div key={dt} className="flex items-center justify-between gap-5 py-3.5 border-b border-[#DDE5EE] text-[14.5px]">
-                  <dt className="text-[#5D6F86]">{dt}</dt>
-                  <dd className="font-medium text-[#0E2A4D]">{dd}</dd>
-                </div>
-              ))}
-            </dl>
-            <a href="https://www.invima.gov.co/establecimiento/2345g-ingemedic-de-colombia-sas" target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 mt-7 text-[14.5px] font-medium text-white bg-[#0E2A4D] hover:bg-[#091D36] px-6 py-3.5 rounded-md transition-colors">
-              Consultar ficha oficial <ChevronRight size={15} />
-            </a>
-          </div>
-        </div>
-      </section>
 
       {/* ── FAQ ── */}
       <section className="py-20 md:py-24">

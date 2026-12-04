@@ -251,7 +251,7 @@ export default function ContactoPage() {
                   onChange={(e) => setForm({ ...form, servicio: e.target.value })}
                   className="w-full h-12 px-4 rounded-xl border border-slate-300 focus:border-blue-600 focus:ring-2 focus:ring-blue-100 outline-none text-xs sm:text-sm bg-white shadow-sm font-medium text-slate-800"
                 >
-                  <option value="Suministro de Oxígeno">Suministro de Oxígeno Medicinal (INVIMA)</option>
+                  <option value="Suministro de Oxígeno">Suministro de Oxígeno Medicinal</option>
                   <option value="Concentrador Respironics">Alquiler / Venta Concentrador Respironics</option>
                   <option value="Aspirador ADS100">Aspirador de Secreciones ADS100</option>
                   <option value="CPAP / BiPAP">Soporte Ventilatorio CPAP / BiPAP</option>

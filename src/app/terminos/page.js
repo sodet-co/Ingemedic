@@ -57,7 +57,7 @@ export default function TerminosPage() {
 
       <Seccion titulo="7. Enlaces a terceros">
         <p>
-          El sitio incluye enlaces a servicios de terceros, como WhatsApp o el registro del INVIMA. No controlamos su contenido ni sus políticas, y su uso se rige por las condiciones de cada uno.
+          El sitio incluye enlaces a servicios de terceros, como WhatsApp. No controlamos su contenido ni sus políticas, y su uso se rige por las condiciones de cada uno.
         </p>
       </Seccion>
 

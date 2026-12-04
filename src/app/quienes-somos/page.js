@@ -1,9 +1,8 @@
 'use client'
 import Header from '@/components/Header'
 import Footer from '@/components/Footer'
-import Link from 'next/link'
 import {
-  Target, Eye, ShieldCheck, Clock, Users, FlaskConical, FileText,
+  Target, Eye, ShieldCheck, Clock, Users, FileText,
   Headphones, ClipboardCheck, Truck, GraduationCap
 } from 'lucide-react'
 
@@ -22,58 +21,8 @@ export default function QuienesSomosPage() {
             Más de 13 años cuidando la salud de la región del Cesar
           </h1>
           <p className="text-sm sm:text-base font-light text-blue-100/90 leading-relaxed">
-            Somos una empresa colombiana especializada en la producción de oxígeno medicinal con certificación INVIMA y la comercialización de equipos biomédicos.
+            Somos una empresa colombiana especializada en la producción de oxígeno medicinal y la comercialización de equipos biomédicos.
           </p>
-        </div>
-      </section>
-
-      {/* Certificación INVIMA — lo principal: va justo después del banner */}
-      <section className="max-w-[1920px] mx-auto px-4 md:px-10 2xl:px-16 pt-14 lg:pt-20">
-        <div className="bg-slate-950 text-white rounded-3xl p-8 lg:p-12 relative overflow-hidden grid grid-cols-1 lg:grid-cols-12 gap-8 items-center shadow-2xl">
-          <div className="lg:col-span-7">
-            <div className="inline-block px-4 py-1 rounded-full bg-blue-500/20 text-blue-300 text-xs font-medium uppercase tracking-wider mb-4 border border-blue-400/30">
-              GARANTÍA SANITARIA
-            </div>
-            <h2 className="text-3xl font-medium tracking-[-0.02em] text-white mb-3">
-              Certificación Oficial <span className="text-blue-400">INVIMA</span>
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed mb-6">
-              Nuestra planta de producción y procesos de envasado cumplen rigurosamente con las Buenas Prácticas de Manufactura (BPM) exigidas en Colombia para gases medicinales.
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-white/15 pt-6">
-              <div className="flex items-center gap-3">
-                <ShieldCheck size={24} className="text-blue-400 flex-shrink-0" />
-                <span className="text-xs font-medium">Pureza certificada</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <FlaskConical size={24} className="text-blue-400 flex-shrink-0" />
-                <span className="text-xs font-medium">Control de calidad</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <FileText size={24} className="text-blue-400 flex-shrink-0" />
-                <span className="text-xs font-medium">Normativa legal</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 flex justify-center">
-            <div className="bg-white/5 border border-white/15 rounded-2xl p-6 lg:p-8 max-w-[340px] backdrop-blur-sm">
-              <h3 className="text-lg font-medium tracking-[-0.01em] text-white mb-2 leading-snug">
-                Certificados en Buenas Prácticas de Manufactura — INVIMA
-              </h3>
-              <p className="text-sm text-slate-300 mb-5">
-                Vigente hasta abril de 2029 · Resolución 2026013255
-              </p>
-              <a
-                href="https://www.invima.gov.co/establecimiento/2345g-ingemedic-de-colombia-sas"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-medium text-white bg-blue-600 hover:bg-blue-500 transition-all shadow-md whitespace-nowrap"
-              >
-                Verificar en el INVIMA →
-              </a>
-            </div>
-          </div>
         </div>
       </section>
 
@@ -153,16 +102,16 @@ export default function QuienesSomosPage() {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {/* Card 1: Registro INVIMA */}
+          {/* Card 1: Calidad y seguridad */}
           <div className="bg-white border border-slate-200/90 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all flex flex-col items-center text-center">
             <div className="w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-6 shadow-inner">
               <ShieldCheck size={26} />
             </div>
             <h3 className="text-lg font-medium tracking-[-0.01em] text-[#0B2656] mb-3">
-              Registro sanitario vigente ante el INVIMA
+              Calidad y seguridad en cada servicio
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Operamos bajo el marco regulatorio exigido por las autoridades sanitarias colombianas, lo que garantiza que nuestro oxígeno medicinal cumple con los más altos estándares de calidad, pureza y seguridad establecidos en la normativa legal vigente.
+              Revisamos cada equipo antes de entregarlo y manejamos el oxígeno medicinal con protocolos de seguridad en su envasado, transporte e instalación.
             </p>
           </div>
 

@@ -7,7 +7,7 @@ export const FAQS = [
     a: 'Contamos con un portafolio de equipos médicos para hospitalización domiciliaria, incluyendo concentradores de oxígeno, entre otros dispositivos de apoyo terapéutico. Nuestro equipo te asesora para elegir el más adecuado según la condición del paciente.',
   },
   {
-    q: '¿Los equipos entregados están en buen estado y certificados?',
+    q: '¿Los equipos se entregan en buen estado?',
     a: 'Sí. Todos los equipos son revisados, verificados y entregados en óptimas condiciones de funcionamiento antes de cada instalación, cumpliendo con los estándares de tecnovigilancia aplicables.',
   },
   {
@@ -24,6 +24,6 @@ export const FAQS = [
   },
   {
     q: '¿Cómo se garantiza la calidad del oxígeno durante el transporte?',
-    a: 'El transporte se realiza bajo protocolos estrictos de manipulación y seguridad, cumpliendo con las Buenas Prácticas de Manufactura y la normativa de transporte de gases medicinales vigente en Colombia.',
+    a: 'El transporte se realiza bajo protocolos estrictos de manipulación y seguridad, cumpliendo con la normativa de transporte de gases medicinales vigente en Colombia.',
   },
 ]
