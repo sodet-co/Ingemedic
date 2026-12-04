@@ -90,9 +90,17 @@ asociados a sus campos, jerarquía de títulos corregida.
 `components/Footer.js`, `components/PaginaLegal.js`, `components/sitio/*`
 (nuevo: estilos, movimiento, Revelar, EncabezadoPagina, EncabezadoSeccion, Particulas,
 TarjetaCategoria, Inclinable, categorias, IconoWhatsapp).
-**Pendiente:** `next build` no se corrió (el dev de Sofía estaba abierto);
-`npm audit` avisó de problemas al instalar `motion`, sin revisar; lista de
-observaciones de contenido entregada a Sofía, ninguna aplicada.
+**Bug no obvio (fuente):** `next/font/google` con Plus Jakarta Sans rompe
+el build ("Cannot read properties of null (reading '1')" en el loader):
+para esa fuente Google le responde al user-agent de Next con URLs
+`font?kit=…` sin extensión. Se aloja la fuente en el proyecto con
+`next/font/local` (`src/app/fuentes/PlusJakartaSans-latin.woff2`, variable
+200–800, subconjunto latino). Si se cambia de fuente, probar `next build`.
+**Verificado:** `next build` en una copia aislada (para no tocar el `.next`
+del dev): compila, las 6 páginas públicas salen estáticas.
+**Pendiente:** `npm audit` avisó de problemas al instalar `motion`, sin
+revisar; lista de observaciones de contenido entregada a Sofía, ninguna
+aplicada.
 
 ## 2026-12-03 — Sitio público sin la certificación INVIMA
 **Qué se hizo:** se quitó toda mención a la certificación INVIMA del sitio

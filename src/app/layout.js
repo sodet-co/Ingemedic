@@ -1,4 +1,5 @@
-import { Geist, Geist_Mono, Plus_Jakarta_Sans } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
@@ -18,10 +19,16 @@ const geistMono = Geist_Mono({
 // sigue con Geist (font-sans). Ver globals.css: font-display/font-body/font-titulo.
 // Plus Jakarta Sans: títulos en 600, cuerpo en 400, introducciones en 300.
 // Antes era Poppins: en títulos grandes se veía caricaturesca (letras muy redondas).
-const jakarta = Plus_Jakarta_Sans({
+// Alojada en el proyecto (next/font/local), no con next/font/google: para esta
+// fuente Google le responde a Next con URLs `font?kit=…` sin extensión y el
+// build se cae ("Cannot read properties of null (reading '1')"). Es la versión
+// variable (pesos 200–800, un solo archivo), subconjunto latino: cubre el
+// español completo. Licencia OFL.
+const jakarta = localFont({
+  src: "./fuentes/PlusJakartaSans-latin.woff2",
   variable: "--font-jakarta",
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700"],
+  weight: "200 800",
+  display: "swap",
 });
 
 // Solo tema claro — ver globals.css (evita el fondo negro en celulares en modo oscuro)
