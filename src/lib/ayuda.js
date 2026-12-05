@@ -32,6 +32,11 @@ export const AYUDA = {
         'Abre una entrega completada.',
         'Toca "Ver actas" o "Descargar PDF".',
       ] },
+      { titulo: 'Cancelar una visita', pasos: [
+        'Abre la visita y toca "Cancelar" (arriba, en el encabezado).',
+        'Escribe el motivo: queda cancelada y los equipos no cambian.',
+        'Elige si la reprogramas. Si el repartidor la cancela, te llega el aviso.',
+      ] },
     ],
     estados: [
       ['Por iniciar', 'gris', 'Aún no sale'],
@@ -50,6 +55,10 @@ export const AYUDA = {
         'Usa "Cómo llegar" o "Llamar" si lo necesitas.',
         'Al llegar, toca "Llegué · Registrar".',
         'Firma quien recibe y después tú.',
+      ] },
+      { titulo: 'Si no se pudo hacer', pasos: [
+        'Toca "Cancelar" (arriba en la tarjeta, junto a la hora) y escribe qué pasó.',
+        'La oficina recibe el aviso y la reprograma.',
       ] },
     ],
     video: null,

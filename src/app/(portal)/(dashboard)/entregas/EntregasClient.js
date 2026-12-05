@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase'
 import {
   Package, CheckCircle2, Clock, Truck, X, Search,
   MapPin, Phone, FileText, User, AlertTriangle,
-  ArrowUpRight, ArrowDownLeft, Filter, Calendar, Lock, Loader2, Navigation
+  ArrowUpRight, ArrowDownLeft, Filter, Calendar, Lock, Loader2, Navigation, Ban
 } from 'lucide-react'
 import LimpiarFiltros from '@/components/ui/LimpiarFiltros'
 import EncabezadoModulo from '@/components/ui/EncabezadoModulo'
@@ -24,7 +24,8 @@ import VentanaDetalle, { Columnas, EncabezadoDetalle } from '@/components/ui/Ven
 import EntregaEnCurso, { RutaAnimada } from '@/components/entregas/EntregaEnCurso'
 import DescargarActas from '@/components/actas/DescargarActas'
 import { crearEntrega, finalizarEntrega } from '@/lib/entregas'
-import { completarAccion, iniciarAccion, accionDeEntrega, equiposDelActa, NOMBRE_ACCION, nombreVisita } from '@/lib/accionesPrestamo'
+import { completarAccion, iniciarAccion, cancelarVisita, urlReprogramar, decidirNoReprogramar, accionDeEntrega, equiposDelActa, NOMBRE_ACCION, nombreVisita } from '@/lib/accionesPrestamo'
+import ModalCancelarVisita from '@/components/entregas/ModalCancelarVisita'
 import { useUsuarioActual } from '@/lib/usuario-context'
 
 // Leaflet solo en el navegador
@@ -198,6 +199,9 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
   const [toast, setToast]                       = useState(null)
 
   function cerrarRegistro() { setModalRegistro(null) }
+  // Cancelar una visita ("no se pudo hacer") y luego preguntar si se reprograma
+  const [porCancelar, setPorCancelar]           = useState(null) // { entrega, orden }
+  const [preguntaReprogramar, setPreguntaReprogramar] = useState(null) // { orden, visita, nombre }
 
   function showToast(msg, tipo = 'success') {
     setToast({ msg, tipo })
@@ -219,8 +223,9 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
     completadas: entregas.filter(e => e.estado?.nombre === 'Completada').length,
   }), [entregas, ordenes])
 
-  // Órdenes sin entrega activa
-  const ordenesConEntrega = useMemo(() => new Set(entregas.filter(e => !esAccion(e)).map(e => e.orden_id)), [entregas])
+  // Órdenes sin entrega activa. Una entrega cancelada no cuenta: el préstamo vuelve a
+  // pedir fecha y, al reprogramarlo, debe salir otra vez en "Por iniciar"
+  const ordenesConEntrega = useMemo(() => new Set(entregas.filter(e => !esAccion(e) && e.estado?.nombre !== 'Cancelada').map(e => e.orden_id)), [entregas])
 
   // Tablero: Por iniciar → En ruta → Completadas. Antes eran dos pestañas
   // (Activas / Historial) con todo mezclado por repartidor; ahora el flujo se ve
@@ -283,6 +288,41 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
     setEntregas(prev => prev.map(e => e.id === item.id ? actualizada : e))
     setDrawer(actualizada)
     showToast(`${nombreVisita(item)} iniciada`)
+  }
+
+  // ── CANCELAR ("no se pudo hacer") ────────────────────────
+  // Queda cancelada con el motivo (lib/accionesPrestamo.js → cancelarVisita) y se
+  // pregunta si se reprograma. Si se cierra sin decidir, queda el aviso en Atención.
+  const { usuario } = useUsuarioActual()
+  async function cancelarPorOficina(motivo) {
+    const { entrega, orden } = porCancelar
+    const nombre = entrega ? nombreVisita(entrega) : NOMBRE_ACCION.prestamo
+    const { data, error } = await cancelarVisita(supabase, {
+      entrega, orden, motivo, desde: 'oficina', pedirReprogramar: true,
+      por: usuario ? { id: usuario.id, nombre: usuario.nombre } : null,
+    })
+    if (error && !data) return error
+    registrarBitacora({ modulo: 'entregas', accion: 'cancelar', entidad: nombre.toLowerCase(), entidad_id: data?.id || entrega?.id,
+      detalle: { codigo: orden?.codigo, motivo, estaba: entrega?.estado?.nombre === 'En progreso' ? 'en camino' : 'por iniciar', desde: 'oficina' } })
+    skipSyncUntil.current = Date.now() + 2500
+    if (entrega) setEntregas(prev => prev.map(e => e.id === entrega.id ? { ...e, ...data, estado: { nombre: 'Cancelada' } } : e))
+    if (!entrega || entrega.tipo === 'entrega') setOrdenes(prev => prev.filter(o => o.id !== orden?.id))
+    setPorCancelar(null)
+    setDrawer(null)
+    setModalOrden(null)
+    if (error) showToast(`${nombre} cancelada, pero algo no se actualizó: ${error.message}`, 'error')
+    setPreguntaReprogramar({ orden, visita: data, nombre })
+    return null
+  }
+  async function noReprogramar() {
+    const { orden, visita, nombre } = preguntaReprogramar
+    setPreguntaReprogramar(null)
+    const { error } = await decidirNoReprogramar(supabase, visita, usuario ? { id: usuario.id, nombre: usuario.nombre } : null)
+    if (error) { showToast('Error: ' + error.message, 'error'); return }
+    registrarBitacora({ modulo: 'entregas', accion: 'editar', entidad: nombre.toLowerCase(), entidad_id: visita.id,
+      detalle: { descripcion: `Decidió no reprogramar la ${nombre.toLowerCase()} cancelada${orden?.codigo ? ` del préstamo ${orden.codigo}` : ''}` } })
+    showToast(`${nombre} cancelada. No se reprogramará.`)
+    router.refresh()
   }
 
   // ── REGISTRAR ENTREGA: paso de firma de actas (components/actas/FirmaActas.js) ──
@@ -810,7 +850,10 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
         <Modal onCerrar={() => setModalOrden(null)} titulo={<span className="font-mono">{modalOrden.codigo}</span>} subtitulo="Préstamo a domicilio por iniciar"
           icono={<Truck size={17} />} sinPadding
           pie={<>
-                <button onClick={() => setModalOrden(null)} className={ui.btnSecundario}>{puedeIniciar ? 'Cancelar' : 'Cerrar'}</button>
+                <button onClick={() => setPorCancelar({ entrega: null, orden: modalOrden })} className={`${ui.btnTextoPeligro} mr-auto order-first -ml-2.5`}>
+                  <Ban size={14} /> Cancelar entrega
+                </button>
+                <button onClick={() => setModalOrden(null)} className={ui.btnSecundario}>Cerrar</button>
                 {puedeIniciar ? (
                   <button onClick={() => iniciarEntrega(modalOrden)} disabled={saving}
                     className={ui.btnPrimario}>
@@ -913,12 +956,19 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
       )}
 
       {/* ── DETALLE ENTREGA (ventana ancha; en celular, hoja desde abajo) ── */}
+      {/* Ventana de detalle en z-50, como en los demás módulos: con z-30 las barras fijas del
+          panel en el celular (arriba y abajo, z-40) quedaban encima y tapaban el encabezado */}
       {drawer && (
-        <VentanaDetalle onCerrar={() => setDrawer(null)} z="z-30">
+        <VentanaDetalle onCerrar={() => setDrawer(null)}>
             <EncabezadoDetalle icono={<Truck size={18} />} etiqueta={`${esAccion(drawer) ? nombreVisita(drawer) : 'Entrega'} · ${drawer.orden?.codigo || ''}`}
               titulo={<span className="font-mono">{drawer.codigo}</span>} subtitulo={drawer.cliente?.nombre}
               onCerrar={() => setDrawer(null)}
-              acciones={drawer.estado?.nombre === 'Completada' && (
+              acciones={!['Completada', 'Cancelada'].includes(drawer.estado?.nombre) ? (
+                // En el encabezado, lejos de "Registrar"
+                <button onClick={() => setPorCancelar({ entrega: drawer, orden: drawer.orden })} className={ui.btnTextoPeligro}>
+                  <Ban size={14} /> Cancelar
+                </button>
+              ) : drawer.estado?.nombre === 'Completada' && (
                 <DescargarActas cargar={() => actasDeEntrega(drawer)} nombre={`Actas_${drawer.orden?.codigo || drawer.codigo}`}
                   onSinActas={() => generarActaEntregaPDF(drawer)} onListo={() => showToast('PDF generado')} onError={msg => showToast(msg, 'error')}
                   className={`${ui.btnSecundario} max-sm:hidden`}>
@@ -943,7 +993,7 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
                     <Cronometro inicio={drawer.fecha_inicio} fin={drawer.fecha_completada} completada={drawer.estado?.nombre === 'Completada'} />
                   </div>
                 )}
-                {drawer.estado?.nombre !== 'Completada' && (
+                {!['Completada', 'Cancelada'].includes(drawer.estado?.nombre) && (
                   <button onClick={() => { abrirRegistro(drawer); }}
                     className="mt-3 w-full flex items-center justify-center gap-2 py-2.5 bg-[#0F7B55] text-white text-[13px] font-semibold rounded-[9px] hover:bg-[#0a5c3f]">
                     <CheckCircle2 size={14} /> Registrar {esAccion(drawer) ? nombreVisita(drawer).toLowerCase() : 'entrega'}
@@ -1108,6 +1158,30 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
             </div>
           </div>
         </>
+      )}
+
+      {porCancelar && (
+        <ModalCancelarVisita
+          nombre={porCancelar.entrega ? nombreVisita(porCancelar.entrega) : NOMBRE_ACCION.prestamo}
+          destino={[porCancelar.orden?.codigo, porCancelar.orden?.paciente?.nombre || porCancelar.orden?.cliente?.nombre].filter(Boolean).join(' · ')}
+          onConfirmar={cancelarPorOficina} onCerrar={() => setPorCancelar(null)} />
+      )}
+
+      {/* Después de cancelar: ¿se reprograma? Cerrar sin decidir deja el aviso en Atención */}
+      {preguntaReprogramar && (
+        <Modal onCerrar={() => { setPreguntaReprogramar(null); showToast(`${preguntaReprogramar.nombre} cancelada. Queda el aviso para reprogramarla.`) }}
+          titulo={`${preguntaReprogramar.nombre} cancelada`} subtitulo={preguntaReprogramar.orden?.codigo} icono={<Ban size={17} />} z="z-[60]"
+          pie={<>
+            <button onClick={noReprogramar} className={ui.btnSecundario}>No reprogramar</button>
+            <button onClick={() => window.location.assign(urlReprogramar(preguntaReprogramar.orden, preguntaReprogramar.visita))} className={ui.btnPrimario}>
+              <Calendar size={14} /> Reprogramar
+            </button>
+          </>}>
+          <p className="text-[13.5px] text-slate-600 leading-relaxed">
+            ¿Quieres reprogramarla? Te llevamos a Préstamos para programarla igual que siempre.
+            {preguntaReprogramar.visita?.tipo === 'entrega' && ' El préstamo quedó en borrador, esperando la fecha nueva.'}
+          </p>
+        </Modal>
       )}
 
       {toast && (

@@ -5,18 +5,19 @@ import { createClient } from '@/lib/supabase'
 import { registrarBitacora } from '@/lib/bitacora'
 import { formatear, soloDia, hoyBogota, sumarDias } from '@/lib/fechas'
 import { crearEntrega, finalizarEntrega } from '@/lib/entregas'
-import { completarAccion, iniciarAccion, accionDeEntrega, equiposDelActa, NOMBRE_ACCION, nombreVisita } from '@/lib/accionesPrestamo'
+import { completarAccion, iniciarAccion, cancelarVisita, accionDeEntrega, equiposDelActa, NOMBRE_ACCION, nombreVisita } from '@/lib/accionesPrestamo'
 import FirmaActas from '@/components/actas/FirmaActas'
 import Ayuda from '@/components/ui/Ayuda'
 import EntregaEnCurso, { RutaAnimada } from '@/components/entregas/EntregaEnCurso'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
+import ModalCancelarVisita from '@/components/entregas/ModalCancelarVisita'
 import DescargarActas from '@/components/actas/DescargarActas'
 import { ui } from '@/lib/ui'
 import { urlGoogleMaps, urlWaze } from '@/lib/mapas'
 import { pedirUbicacion, conTope, guardarUbicacionEntrega, puntoDe } from '@/lib/ubicacion'
 import { iniciarSeguimiento } from '@/lib/seguimiento'
 import {
-  Package, MapPin, Clock, CheckCircle2, Truck, Phone, Navigation, StickyNote, ChevronLeft, Download, Loader2,
+  Package, MapPin, Clock, CheckCircle2, Truck, Phone, Navigation, StickyNote, ChevronLeft, Download, Loader2, Ban,
 } from 'lucide-react'
 
 // Recogida, recarga o cambio (lib/accionesPrestamo.js); 'entrega' es la del préstamo
@@ -68,6 +69,8 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
   const [modalRegistro, setModalRegistro] = useState(null) // entrega que se está firmando (FirmaActas)
   // Entrega en curso abierta a pantalla completa (se abre sola al iniciar)
   const [enCursoId, setEnCursoId] = useState(null)
+  // Visita que no se pudo hacer: { entrega, orden } (la entrega del préstamo sin iniciar no tiene fila)
+  const [porCancelar, setPorCancelar] = useState(null)
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -226,6 +229,30 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
     return null
   }
 
+  // "No se pudo hacer": queda cancelada con el motivo y dónde estaba; la oficina
+  // recibe el aviso para reprogramarla (lib/accionesPrestamo.js → cancelarVisita)
+  async function cancelarPorRepartidor(motivo) {
+    const { entrega, orden } = porCancelar
+    const nombre = entrega ? nombreVisita(entrega) : NOMBRE_ACCION.prestamo
+    const ubicacion = await conTope(pedirUbicacion(), 6000)
+    const { data, error } = await cancelarVisita(supabase, {
+      entrega, orden, motivo, desde: 'repartidor', ubicacion, pedirReprogramar: true,
+      por: { id: repartidorId, nombre: nombreRepartidor },
+    })
+    if (error && !data) return error
+    registrarBitacora({ modulo: 'entregas', accion: 'cancelar', entidad: nombre.toLowerCase(), entidad_id: data?.id || entrega?.id,
+      detalle: { codigo: orden?.codigo, motivo, estaba: entrega?.estado?.nombre === 'En progreso' ? 'en camino' : 'por iniciar', desde: 'repartidor' } })
+    skipSyncUntil.current = Date.now() + 2500
+    if (entrega) setEntregas(prev => prev.map(e => e.id === entrega.id ? { ...e, ...data, estado: { nombre: 'Cancelada' } } : e))
+    else setOrdenes(prev => prev.filter(o => o.id !== orden.id))
+    setPorCancelar(null)
+    setEnCursoId(null)
+    if (error) showToast(`${nombre} cancelada, pero algo no se actualizó: ${error.message}`, 'error')
+    else showToast(`${nombre} cancelada. La oficina ya quedó avisada.`)
+    router.refresh()
+    return null
+  }
+
   // Seguimiento: mientras tenga una entrega en curso, su ubicación va al mapa del admin
   // (solo con la app abierta; lib/seguimiento.js)
   const idEnCurso = entregas.find(e => e.estado?.nombre === 'En progreso')?.id
@@ -275,7 +302,8 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
               <div className="space-y-3">
                 {g.items.map(item => (
                   <TarjetaEntrega key={item.key} item={item} saving={saving} hoy={hoy} manana={manana}
-                    onIniciar={setPorIniciar} onAbrir={e => setEnCursoId(e.id)} />
+                    onIniciar={setPorIniciar} onAbrir={e => setEnCursoId(e.id)}
+                    onNoSePudo={() => setPorCancelar({ entrega: item.entrega || null, orden: item.orden })} />
                 ))}
               </div>
             </div>
@@ -357,10 +385,14 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
               <button onClick={() => setEnCursoId(null)} className="w-10 h-10 flex items-center justify-center text-slate-500 -ml-1" aria-label="Volver a mis entregas">
                 <ChevronLeft size={22} />
               </button>
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <div className="text-[15px] font-bold text-slate-800 truncate">{nombreVisita(e)} en curso</div>
                 <div className="text-[12px] text-slate-400 font-mono truncate">{e.orden?.codigo} · {e.codigo}</div>
               </div>
+              {/* Arriba, lejos de "Llegué · Registrar" (abajo) */}
+              <button onClick={() => setPorCancelar({ entrega: e, orden: e.orden })} className={ui.btnTextoPeligro}>
+                <Ban size={15} /> Cancelar
+              </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
               <div className="max-w-[560px] mx-auto">
@@ -370,6 +402,13 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
           </div>
         )
       })()}
+
+      {porCancelar && (
+        <ModalCancelarVisita desdeRepartidor
+          nombre={porCancelar.entrega ? nombreVisita(porCancelar.entrega) : NOMBRE_ACCION.prestamo}
+          destino={porCancelar.orden?.paciente?.nombre || porCancelar.orden?.cliente?.nombre}
+          onConfirmar={cancelarPorRepartidor} onCerrar={() => setPorCancelar(null)} />
+      )}
 
       {toast && (
         <div className={`fixed bottom-24 left-4 right-4 z-[70] px-4 py-3 rounded-[12px] text-[14px] font-medium text-white shadow-lg text-center ${toast.tipo === 'error' ? 'bg-red-500' : 'bg-[#0F7B55]'}`}>
@@ -439,7 +478,7 @@ function EntregaExitosa({ exito, descarga, onCerrar }) {
   )
 }
 
-function TarjetaEntrega({ item, saving, hoy, manana, onIniciar, onAbrir }) {
+function TarjetaEntrega({ item, saving, hoy, manana, onIniciar, onAbrir, onNoSePudo }) {
   const orden      = item.orden
   const cliente    = orden?.cliente?.nombre || 'Cliente desconocido'
   const paciente   = orden?.paciente?.nombre || null
@@ -463,11 +502,11 @@ function TarjetaEntrega({ item, saving, hoy, manana, onIniciar, onAbrir }) {
           <div className={`flex items-center gap-1.5 text-[13px] font-semibold ${atrasada ? 'text-[#D81B43]' : 'text-slate-500'}`}>
             <Clock size={14} /> {cuando}
           </div>
-          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold flex-shrink-0 ${
-            enProgreso ? 'bg-[#E8F7FB] text-[#0E86A0]' : atrasada ? 'bg-red-50 text-[#D81B43]' : 'bg-[#FFFBEB] text-[#B45309]'
-          }`}>
-            <Truck size={11} /> {enProgreso ? 'En camino' : atrasada ? 'Atrasada' : 'Por iniciar'}
-          </span>
+          {/* Cancelar arriba, lejos del botón principal (abajo), para no tocarlo por error */}
+          <button onClick={onNoSePudo} disabled={saving}
+            className="inline-flex items-center gap-1 -my-1.5 -mr-2 px-2 py-1.5 rounded-lg text-[13px] font-semibold text-red-600 active:bg-red-50 disabled:opacity-50 flex-shrink-0">
+            <Ban size={14} /> Cancelar
+          </button>
         </div>
         {accionE && (
           <div className="inline-flex mb-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#F5F3FF] text-[#6D28D9]">{nombreVisita(accionE)}</div>
@@ -504,7 +543,15 @@ function TarjetaEntrega({ item, saving, hoy, manana, onIniciar, onAbrir }) {
           <div className="mt-3 bg-[#E8F7FB]/50 rounded-xl px-3 py-2"><RutaAnimada inicio={item.entrega?.fecha_inicio} compacto /></div>
         )}
 
-        <div className="text-[11px] font-mono text-slate-400 mt-3">{orden?.codigo}</div>
+        {/* Estado de la visita, junto al código */}
+        <div className="flex items-center justify-between gap-3 mt-3">
+          <span className="text-[11px] font-mono text-slate-400">{orden?.codigo}</span>
+          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold flex-shrink-0 ${
+            enProgreso ? 'bg-[#E8F7FB] text-[#0E86A0]' : atrasada ? 'bg-red-50 text-[#D81B43]' : 'bg-[#FFFBEB] text-[#B45309]'
+          }`}>
+            <Truck size={11} /> {enProgreso ? 'En camino' : atrasada ? 'Atrasada' : 'Por iniciar'}
+          </span>
+        </div>
       </div>
 
       {/* Acciones: llamar e ir (Waze o Maps) arriba, acción principal abajo a todo el ancho */}

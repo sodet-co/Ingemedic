@@ -36,6 +36,8 @@ export default function BannerAtencion() {
       .channel('banner-atencion-realtime')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ordenes_servicio' }, cargar)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'atencion_pospuestas' }, cargar)
+      // Visitas canceladas por el repartidor (o ya reprogramadas)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'entregas' }, cargar)
       .subscribe()
 
     return () => supabase.removeChannel(canal)
@@ -50,13 +52,15 @@ export default function BannerAtencion() {
   if (oculto || !conteos) return null
   const vencidos = conteos.find(c => c.id === 'prestamos_vencidos')?.count || 0
   const porVencer = conteos.find(c => c.id === 'prestamos_por_vencer')?.count || 0
-  if (vencidos === 0 && porVencer === 0) return null
+  const canceladas = conteos.find(c => c.id === 'visitas_canceladas')?.count || 0
+  if (vencidos === 0 && porVencer === 0 && canceladas === 0) return null
 
-  const critico = vencidos > 0
+  const critico = vencidos > 0 || canceladas > 0
   const partes = []
+  if (canceladas > 0) partes.push(`${canceladas} visita${canceladas !== 1 ? 's' : ''} cancelada${canceladas !== 1 ? 's' : ''} por reprogramar`)
   if (vencidos > 0) partes.push(`${vencidos} préstamo${vencidos !== 1 ? 's' : ''} vencido${vencidos !== 1 ? 's' : ''}`)
   if (porVencer > 0) partes.push(`${porVencer} por vencer`)
-  const reglaDestino = critico ? 'prestamos_vencidos' : 'prestamos_por_vencer'
+  const reglaDestino = canceladas > 0 ? 'visitas_canceladas' : vencidos > 0 ? 'prestamos_vencidos' : 'prestamos_por_vencer'
 
   return (
     <div className={`flex items-center gap-3 px-4 md:px-6 py-2 text-[12.5px] font-medium flex-shrink-0 ${

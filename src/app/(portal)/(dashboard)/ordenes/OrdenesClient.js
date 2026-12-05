@@ -22,7 +22,10 @@ import NuevoPrestamo from '@/components/prestamos/NuevoPrestamo'
 import AccionPrestamo from '@/components/prestamos/AccionPrestamo'
 import HistorialPrestamo, { UltimoEvento } from '@/components/prestamos/HistorialPrestamo'
 import { seRecarga } from '@/lib/actas/acciones'
-import { cancelarAccion, proximaRecarga, NOMBRE_ACCION, accionDeEntrega, nombreVisita } from '@/lib/accionesPrestamo'
+import { cancelarAccion, cancelarVisita, visitaPorReprogramar, decidirNoReprogramar, textoCancelacion, esRecargaVisita, proximaRecarga, NOMBRE_ACCION, accionDeEntrega, nombreVisita } from '@/lib/accionesPrestamo'
+import ModalCancelarVisita from '@/components/entregas/ModalCancelarVisita'
+import Modal from '@/components/ui/Modal'
+import { useUsuarioActual } from '@/lib/usuario-context'
 import { useOrdenable } from '@/hooks/useOrdenable'
 import { usePaginacion } from '@/hooks/usePaginacion'
 import {
@@ -329,6 +332,7 @@ export default function OrdenesClient({
       }
       if (filtroPaciente && !o.paciente?.nombre?.toLowerCase().includes(filtroPaciente.toLowerCase())) return false
       if (filtroAtencion === 'prestamos_vencidos' && !estaVencida(o)) return false
+      if (filtroAtencion === 'visitas_canceladas' && !visitaPorReprogramar(o)) return false
       if (filtroAtencion === 'recargas_pendientes') {
         const proxima = proximaRecarga(o)
         if (!proxima || proxima.slice(0, 10) > sumarDias(hoyBogota(), 1)) return false
@@ -484,11 +488,58 @@ export default function OrdenesClient({
     showToast(mensaje, error ? 'error' : 'success')
     router.refresh()
   }
-  async function cancelarVisita(v) {
-    const { error } = await cancelarAccion(supabase, v)
+  // ── CANCELAR UNA VISITA Y REPROGRAMAR ────────────────────
+  // Una recogida, recarga o cambio a domicilio (por iniciar o en camino) se cancela
+  // con motivo (lib/accionesPrestamo.js → cancelarVisita) y se pregunta si se
+  // reprograma. Si se cierra sin decidir, queda el aviso en el préstamo y en Atención.
+  const { usuario } = useUsuarioActual()
+  const yo = usuario ? { id: usuario.id, nombre: usuario.nombre } : null
+  const [porCancelar, setPorCancelar] = useState(null) // visita
+  const [preguntaReprogramar, setPreguntaReprogramar] = useState(null) // { orden, visita }
+  async function cancelarConMotivo(motivo) {
+    const v = porCancelar
+    const { data, error } = await cancelarVisita(supabase, { entrega: v, orden: drawer, motivo, por: yo, desde: 'oficina', pedirReprogramar: true })
+    if (error && !data) return error
+    registrarBitacora({ modulo: 'ordenes', accion: 'cancelar', entidad: nombreVisita(v).toLowerCase(), entidad_id: v.id,
+      detalle: { codigo: drawer?.codigo, motivo, estaba: v.estado?.nombre === 'En progreso' ? 'en camino' : 'por iniciar', desde: 'oficina' } })
+    const visita = { ...v, ...data, estado: { nombre: 'Cancelada' } }
+    const upd = { ...drawer, visitas: (drawer.visitas || []).map(x => x.id === v.id ? visita : x) }
+    setOrdenes(prev => prev.map(o => o.id === upd.id ? upd : o))
+    setDrawer(upd)
+    setPorCancelar(null)
+    if (error) showToast(`${nombreVisita(v)} cancelada, pero algo no se actualizó: ${error.message}`, 'error')
+    setPreguntaReprogramar({ orden: upd, visita })
+    return null
+  }
+  // Reprogramar: el mismo asistente con los mismos equipos o, si era la entrega
+  // del préstamo, ponerle fecha nueva (al tener fecha vuelve a "Programada")
+  function reprogramar(orden, visita) {
+    setPreguntaReprogramar(null)
+    if (visita.tipo === 'entrega') {
+      setDrawer(orden)
+      setPestana({ id: orden.id, p: 'resumen' })
+      setNuevaFecha('')
+      setEditFecha(true)
+      showToast('Elige la nueva fecha de entrega')
+      return
+    }
+    const preseleccion = visita.tipo === 'cambio'
+      ? (visita.datos?.cambios || []).map(c => c.orden_equipo_id)
+      : (visita.datos?.equipos || []).map(x => x.orden_equipo_id)
+    setAccionActiva({ orden, accion: esRecargaVisita(visita) ? 'recarga' : accionDeEntrega(visita), preseleccion: preseleccion.filter(Boolean) })
+    setVista('accion')
+  }
+  async function noReprogramar(orden, visita) {
+    setPreguntaReprogramar(null)
+    const { error } = await decidirNoReprogramar(supabase, visita, yo)
     if (error) { showToast('Error: ' + error.message, 'error'); return }
-    registrarBitacora({ modulo: 'ordenes', accion: 'cancelar', entidad: nombreVisita(v).toLowerCase(), entidad_id: v.id, detalle: { codigo: drawer?.codigo } })
-    showToast(`${nombreVisita(v)} cancelada`)
+    registrarBitacora({ modulo: 'ordenes', accion: 'editar', entidad: nombreVisita(visita).toLowerCase(), entidad_id: visita.id,
+      detalle: { descripcion: `Decidió no reprogramar la ${nombreVisita(visita).toLowerCase()} cancelada del préstamo ${orden.codigo}` } })
+    const cancelacion = { ...(visita.datos?.cancelacion || {}), decision: { valor: 'no_reprogramar', por: yo, fecha: new Date().toISOString() } }
+    const upd = { ...orden, visitas: (orden.visitas || []).map(x => x.id === visita.id ? { ...x, datos: { ...(x.datos || {}), cancelacion } } : x) }
+    setOrdenes(prev => prev.map(o => o.id === upd.id ? upd : o))
+    setDrawer(d => d?.id === upd.id ? upd : d)
+    showToast(`${nombreVisita(visita)} cancelada. No se reprogramará.`)
     router.refresh()
   }
   async function guardarFrecuencia() {
@@ -744,7 +795,7 @@ export default function OrdenesClient({
                 {filtroAtencion && (
                   <div className="flex items-center gap-1.5">
                     <span className="inline-flex items-center gap-1.5 bg-[#FFFBEB] border border-[#F59E0B]/40 text-[#B45309] text-[12px] font-medium px-3 py-1.5 rounded-full">
-                      Filtro: {{ prestamos_vencidos: 'préstamos vencidos', prestamos_por_vencer: 'préstamos por vencer', recargas_pendientes: 'recargas por hacer' }[filtroAtencion] || filtroAtencion}
+                      Filtro: {{ prestamos_vencidos: 'préstamos vencidos', prestamos_por_vencer: 'préstamos por vencer', recargas_pendientes: 'recargas por hacer', visitas_canceladas: 'visitas canceladas por reprogramar' }[filtroAtencion] || filtroAtencion}
                       <button type="button" onClick={() => setFiltroAtencion('')} className="hover:text-[#7C2D12]">
                         <X size={12} />
                       </button>
@@ -1029,6 +1080,33 @@ export default function OrdenesClient({
                   )}
                 </div>
 
+                {/* Visita cancelada que espera decidir si se reprograma (la canceló el
+                    repartidor o se cerró la pregunta sin decidir) */}
+                {(() => {
+                  const vc = visitaPorReprogramar(drawer)
+                  if (!vc) return null
+                  const c = vc.datos.cancelacion
+                  return (
+                    <div className="mx-5 md:mx-6 mb-4 p-4 rounded-xl border border-[#D81B43]/30 bg-[#FEF2F2]">
+                      <div className="flex items-start gap-3">
+                        <Ban size={16} className="text-[#D81B43] flex-shrink-0 mt-0.5" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[13.5px] font-bold text-slate-800">
+                            {nombreVisita(vc)} cancelada{textoCancelacion(vc) ? ` ${textoCancelacion(vc)}` : ''}
+                          </div>
+                          <div className="text-[13px] text-slate-600 mt-0.5 break-words">“{c.motivo}”</div>
+                          <div className="text-[11.5px] text-slate-400 mt-0.5">{formatear(c.fecha, { hour: '2-digit', minute: '2-digit' })}</div>
+                          <div className="text-[13px] font-semibold text-slate-700 mt-3">¿Quieres reprogramarla?</div>
+                          <div className="flex flex-wrap gap-2 mt-2">
+                            <button type="button" onClick={() => reprogramar(drawer, vc)} className={ui.btnPrimario}>Reprogramar</button>
+                            <button type="button" onClick={() => noReprogramar(drawer, vc)} className={ui.btnSecundario}>No reprogramar</button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })()}
+
                 {/* Pestañas: el resumen y, aparte, equipos, actas e historial (menos scroll) */}
                 <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-3 md:px-5 flex gap-1 overflow-x-auto overflow-y-hidden sin-barra" role="tablist">
                   {[['resumen', 'Resumen'], ['equipos', `Equipos (${equiposDrawer.length})`], ['actas', 'Actas'], ['historial', 'Historial']].map(([k, l]) => (
@@ -1200,9 +1278,7 @@ export default function OrdenesClient({
                                   <div className="text-[12px] text-slate-500 truncate">{v.repartidor?.nombre || 'Sin repartidor'} · {formatear(v.fecha_programada, { month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
                                   <div className="text-[11.5px] text-slate-400 font-mono truncate">{eqs.join(' · ')}</div>
                                 </div>
-                                {v.estado?.nombre !== 'En progreso' && (
-                                  <button onClick={() => cancelarVisita(v)} className="text-[12px] font-semibold text-red-500 hover:underline flex-shrink-0">Cancelar</button>
-                                )}
+                                <button onClick={() => setPorCancelar(v)} className="text-[12px] font-semibold text-red-500 hover:underline flex-shrink-0">Cancelar</button>
                               </div>
                             )
                           })}
@@ -1353,6 +1429,24 @@ export default function OrdenesClient({
         onConfirmar={cancelarOrden}
         onCancelar={() => setModalCancelar(false)}
       />
+
+      {porCancelar && (
+        <ModalCancelarVisita nombre={nombreVisita(porCancelar)}
+          destino={[drawer?.codigo, drawer?.paciente?.nombre || drawer?.cliente?.nombre].filter(Boolean).join(' · ')}
+          onConfirmar={cancelarConMotivo} onCerrar={() => setPorCancelar(null)} />
+      )}
+
+      {/* Después de cancelar: ¿se reprograma? Cerrar sin decidir deja el aviso en el préstamo */}
+      {preguntaReprogramar && (
+        <Modal onCerrar={() => setPreguntaReprogramar(null)} titulo={`${nombreVisita(preguntaReprogramar.visita)} cancelada`}
+          subtitulo={preguntaReprogramar.orden?.codigo} icono={<Ban size={17} />} z="z-[60]"
+          pie={<>
+            <button onClick={() => noReprogramar(preguntaReprogramar.orden, preguntaReprogramar.visita)} className={ui.btnSecundario}>No reprogramar</button>
+            <button onClick={() => reprogramar(preguntaReprogramar.orden, preguntaReprogramar.visita)} className={ui.btnPrimario}>Reprogramar</button>
+          </>}>
+          <p className="text-[13.5px] text-slate-600 leading-relaxed">¿Quieres reprogramarla? Se abre el mismo asistente, con los mismos equipos.</p>
+        </Modal>
+      )}
 
       {toast && (
         <div className={`${ui.toast} ${toast.tipo === 'error' ? 'bg-red-500' : 'bg-[#0F7B55]'}`}>

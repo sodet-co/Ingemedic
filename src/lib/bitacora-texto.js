@@ -17,7 +17,7 @@ const VERBOS = {
 }
 
 // Entidades con artículo femenino; el resto usa "el"
-const FEMENINAS = ['acta', 'entrega','categoría de equipo', 'lista de mantenimiento', 'configuración de empresa', 'contraseña', 'orden de servicio', 'sesión']
+const FEMENINAS = ['acta', 'entrega', 'recogida', 'recarga', 'categoría de equipo', 'lista de mantenimiento', 'configuración de empresa', 'contraseña', 'orden de servicio', 'sesión']
 
 const NOMBRE_MODULO = Object.fromEntries(
   [...MODULOS_PRINCIPALES, ...MODULOS_CONFIGURACION].map(m => [m.modulo, m.label])

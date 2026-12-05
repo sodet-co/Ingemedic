@@ -117,7 +117,11 @@ export default function BuzonNovedades({ dark = false }) {
         cliente: o.cliente?.nombre,
         paciente: o.paciente?.nombre,
         equipos: o.equipos || [],
-        dias: diasParaVencer(o),
+        dias: diasParaVencer(o) ?? 0,
+        // Reglas con su propio texto y destino (p. ej. visitas canceladas)
+        etiqueta: regla.etiqueta?.(o) || null,
+        detalle: regla.detalle?.(o) || null,
+        url: regla.irA?.(o) || null,
       }))
     }))
     return porRegla.flat().sort((a, b) => (ORDEN_SEVERIDAD[a.severidad] - ORDEN_SEVERIDAD[b.severidad]) || (a.dias - b.dias))
@@ -147,6 +151,10 @@ export default function BuzonNovedades({ dark = false }) {
         fetchAlertas().then(lista => { if (!cancelado) aplicarAlertas(lista) })
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'atencion_pospuestas' }, () => {
+        fetchAlertas().then(lista => { if (!cancelado) aplicarAlertas(lista) })
+      })
+      // Una visita cancelada por el repartidor (o reprogramada) cambia las alertas
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'entregas' }, () => {
         fetchAlertas().then(lista => { if (!cancelado) aplicarAlertas(lista) })
       })
       .subscribe()
@@ -189,7 +197,7 @@ export default function BuzonNovedades({ dark = false }) {
     // remonta, y el filtro (que se lee al montar) no se aplicaría. Mismo
     // patrón que ya usan login/page.js y Sidebar.js (logout) para lo mismo.
     // eslint-disable-next-line react-hooks/immutability
-    window.location.href = `/ordenes?atencion=${alerta.reglaId}`
+    window.location.href = alerta.url || `/ordenes?atencion=${alerta.reglaId}`
   }
 
   useLayoutEffect(() => {
@@ -297,7 +305,7 @@ export default function BuzonNovedades({ dark = false }) {
                   {alertas.map(a => {
                     const estilo = ESTILO_SEVERIDAD[a.severidad] || ESTILO_SEVERIDAD.media
                     const Icono = estilo.icono
-                    const etiquetaDias = a.dias < 0 ? `Venció hace ${Math.abs(a.dias)}d` : a.dias === 0 ? 'Vence hoy' : `Vence en ${a.dias}d`
+                    const etiquetaDias = a.etiqueta || (a.dias < 0 ? `Venció hace ${Math.abs(a.dias)}d` : a.dias === 0 ? 'Vence hoy' : `Vence en ${a.dias}d`)
                     const esNueva = nuevasIds.has(a.id)
                     return (
                       <div key={a.id} onClick={() => irAAlerta(a)}
@@ -318,7 +326,9 @@ export default function BuzonNovedades({ dark = false }) {
                           <div className="text-[12px] text-slate-600 mt-0.5 truncate">
                             {a.cliente}{a.paciente && <span className="text-slate-400"> · {a.paciente}</span>}
                           </div>
-                          {a.equipos.length > 0 && (
+                          {a.detalle ? (
+                            <div className="text-[11.5px] text-slate-500 mt-0.5 line-clamp-2">{a.detalle}</div>
+                          ) : a.equipos.length > 0 && (
                             <div className="text-[11px] text-slate-400 mt-0.5 truncate">
                               {a.equipos.map(oe => `${nombreEquipoAlerta(oe.equipo)} · ${oe.equipo?.codigo}`).join(', ')}
                             </div>

@@ -31,8 +31,10 @@ export default function VentanaDetalle({ onCerrar, children, ancho = 1200, z = '
 // Cada columna recibe secciones separadas por línea, igual que los paneles de antes.
 export function Columnas({ izquierda, derecha, className = '' }) {
   return (
-    // pb: en celular la barra de navegación inferior puede quedar encima del final
-    <div className={`flex-1 min-h-0 overflow-y-auto pb-[var(--mobile-nav-space,0px)] md:pb-0 lg:grid lg:grid-cols-2 lg:divide-x lg:divide-slate-100 ${className}`}>
+    // La ventana va por encima de las barras del panel (z-50), así que abajo solo se
+    // deja el margen seguro del teléfono; antes reservaba el alto de la barra
+    // inferior y quedaba un "pie" vacío de 78px.
+    <div className={`flex-1 min-h-0 overflow-y-auto pb-[env(safe-area-inset-bottom)] md:pb-0 lg:grid lg:grid-cols-2 lg:divide-x lg:divide-slate-100 ${className}`}>
       <div className="divide-y divide-slate-100 min-w-0">{izquierda}</div>
       <div className="divide-y divide-slate-100 min-w-0 border-t border-slate-100 lg:border-t-0">{derecha}</div>
     </div>

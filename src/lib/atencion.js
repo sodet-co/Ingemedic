@@ -1,6 +1,7 @@
 import { hoyBogota, sumarDias } from '@/lib/fechas'
 import { estaVencida, diasParaVencer } from '@/lib/vigencia'
-import { proximaRecarga } from '@/lib/accionesPrestamo'
+import { proximaRecarga, visitaPorReprogramar, nombreVisita } from '@/lib/accionesPrestamo'
+import { ESTADOS_ENTREGA } from '@/lib/entregas'
 
 // Motor de reglas de atención — cada regla sabe consultar sus propios
 // candidatos y filtrarlos con precisión (ver crearReglaVigencia). Agregar
@@ -97,7 +98,38 @@ const reglaRecargas = {
   },
 }
 
+// Visitas a domicilio que no se pudieron hacer (las canceló el repartidor, o la
+// oficina cerró la pregunta sin decidir) y esperan que la oficina decida si se
+// reprograman. Sale de entregas.datos.cancelacion (lib/accionesPrestamo.js →
+// cancelarVisita, visitaPorReprogramar): deja de salir al reprogramarla o al
+// decir que no. Un ítem por préstamo, con la visita en _visita.
+const reglaVisitasCanceladas = {
+  id: 'visitas_canceladas', titulo: 'Visitas canceladas por reprogramar', severidad: 'alta', acciones: ['reprogramar', 'no_reprogramar'],
+  etiqueta: o => `${nombreVisita(o._visita)} cancelada`,
+  detalle: o => `“${o._visita?.datos?.cancelacion?.motivo || ''}”`,
+  irA: o => `/ordenes?abrir=${o.id}`,
+  async consulta(supabase, { limite = 20 } = {}) {
+    const { data: canceladas, error } = await supabase.from('entregas').select('orden_id')
+      .eq('estado_id', ESTADOS_ENTREGA.Cancelada)
+      .eq('datos->cancelacion->>pedir_reprogramar', 'true')
+    if (error) { console.error('[atencion.js] Error consultando visitas_canceladas:', error.message); return [] }
+    const ids = [...new Set((canceladas || []).map(c => c.orden_id).filter(Boolean))]
+    if (!ids.length) return []
+    const { data, error: errOrdenes } = await supabase.from('ordenes_servicio')
+      .select(`${SELECT_ORDEN_ATENCION}, visitas:entregas(id, codigo, tipo, modo, datos, fecha_creacion, fecha_programada,
+        estado:estados_entrega(nombre), repartidor:usuarios!entregas_repartidor_id_fkey(id, nombre))`)
+      .in('id', ids)
+    if (errOrdenes) { console.error('[atencion.js] Error consultando visitas_canceladas:', errOrdenes.message); return [] }
+    return (data || [])
+      .map(o => ({ ...o, _visita: visitaPorReprogramar(o) }))
+      .filter(o => o._visita)
+      .sort((a, b) => new Date(b._visita.datos.cancelacion.fecha) - new Date(a._visita.datos.cancelacion.fecha))
+      .slice(0, limite)
+  },
+}
+
 export const REGLAS_ATENCION = [
+  reglaVisitasCanceladas,
   crearReglaVigencia({
     id: 'prestamos_vencidos',
     titulo: 'Préstamos vencidos',

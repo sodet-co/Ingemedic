@@ -1,5 +1,5 @@
 import { devolverEquipo, cambiarEquipo } from '@/lib/prestamos'
-import { ESTADOS_ENTREGA } from '@/lib/entregas'
+import { ESTADOS_ENTREGA, ESTADO_OS_BORRADOR } from '@/lib/entregas'
 import { hoyBogota } from '@/lib/fechas'
 
 // Recoger, recargar y cambiar equipos de un préstamo, con su acta. Cada acción
@@ -85,17 +85,125 @@ export async function iniciarAccion(supabase, entrega) {
     .eq('id', entrega.id).select('*').single()
 }
 
-// Cancela una acción programada; en un cambio libera el equipo que se había reservado
-export async function cancelarAccion(supabase, entrega) {
-  const { data: cancelada } = await supabase.from('estados_entrega').select('id').eq('nombre', 'Cancelada').maybeSingle()
-  const { error } = await supabase.from('entregas').update({ estado_id: cancelada?.id }).eq('id', entrega.id)
-  if (error) return { error }
-  if (entrega.tipo === 'cambio') {
+// ── Cancelar una visita a domicilio ──
+// Una visita (la entrega del préstamo, una recogida, recarga o cambio) que no se
+// hizo: queda "Cancelada" con el motivo, quién, cuándo y, desde el celular del
+// repartidor, dónde estaba. En los equipos no se mueve nada (lo que una visita
+// cambia se aplica solo al completarla), salvo:
+//  - cambio: el equipo nuevo que estaba reservado vuelve a "Disponible";
+//  - entrega del préstamo: el préstamo vuelve a "Borrador" sin fecha (sus equipos
+//    siguen reservados) y pide fecha nueva. El préstamo NO se cancela.
+// Con pedirReprogramar, la oficina ve el aviso "Visitas canceladas por reprogramar"
+// (lib/atencion.js) hasta que la reprograme o diga que no (decidirNoReprogramar).
+//
+// entregas.datos.cancelacion = {
+//   motivo, fecha, por: { id, nombre }, desde: 'repartidor' | 'oficina',
+//   estaba: 'por iniciar' | 'en camino', ubicacion?: { lat, lng, precision },
+//   fecha_entrega_anterior?,            la fecha que tenía la entrega del préstamo
+//   pedir_reprogramar,
+//   decision?: { valor: 'no_reprogramar', por, fecha }
+// }
+export async function cancelarVisita(supabase, { entrega, orden, motivo, por = null, desde, ubicacion = null, pedirReprogramar = true }) {
+  const texto = (motivo || '').trim()
+  if (!texto) return { error: { message: 'Escribe por qué no se hizo' } }
+  const ahora = new Date().toISOString()
+  const esEntregaPrestamo = !entrega || entrega.tipo === 'entrega'
+  const cancelacion = {
+    motivo: texto, fecha: ahora, por: por ? { id: por.id || null, nombre: por.nombre || null } : null, desde,
+    estaba: entrega?.estado?.nombre === 'En progreso' ? 'en camino' : 'por iniciar',
+    ...(ubicacion ? { ubicacion } : {}),
+    ...(esEntregaPrestamo && orden?.fecha_entrega ? { fecha_entrega_anterior: orden.fecha_entrega } : {}),
+    pedir_reprogramar: !!pedirReprogramar,
+  }
+
+  let fila
+  if (entrega) {
+    const { data, error } = await supabase.from('entregas')
+      .update({ estado_id: ESTADOS_ENTREGA.Cancelada, datos: { ...(entrega.datos || {}), cancelacion } })
+      .eq('id', entrega.id).select('*').single()
+    if (error) return { error }
+    fila = data
+  } else {
+    // La entrega del préstamo, antes de iniciarla, aún no tiene fila: se crea ya
+    // cancelada, para que quede el motivo en el historial
+    const { data, error } = await supabase.from('entregas').insert({
+      codigo: await codigoNuevo(supabase),
+      orden_id: orden.id, cliente_id: orden.cliente_id || orden.cliente?.id || null,
+      repartidor_id: orden.repartidor?.id || orden.repartidor_id || null, tipo: 'entrega', modo: 'domicilio',
+      estado_id: ESTADOS_ENTREGA.Cancelada, fecha_asignacion: ahora, fecha_programada: orden.fecha_entrega || null,
+      datos: { cancelacion },
+    }).select('*').single()
+    if (error) return { error }
+    fila = data
+  }
+
+  if (entrega?.tipo === 'cambio') {
     const disponible = await idEstadoEquipo(supabase, 'Disponible')
     const ids = (entrega.datos?.cambios || []).map(c => c.entra?.id).filter(Boolean)
-    if (ids.length) await supabase.from('equipos').update({ estado_id: disponible }).in('id', ids).eq('estado_id', await idEstadoEquipo(supabase, 'Reservado'))
+    if (ids.length) {
+      const { error } = await supabase.from('equipos').update({ estado_id: disponible }).in('id', ids).eq('estado_id', await idEstadoEquipo(supabase, 'Reservado'))
+      if (error) return { error, data: fila }
+    }
   }
-  return { error: null }
+
+  if (esEntregaPrestamo && orden?.id) {
+    const { error } = await supabase.from('ordenes_servicio').update({ estado_id: ESTADO_OS_BORRADOR, fecha_entrega: null }).eq('id', orden.id)
+    if (error) return { error, data: fila }
+  }
+  return { data: fila, error: null }
+}
+
+// Cancela lo que quedó programado al finalizar el préstamo: ya no aplica y no se
+// reprograma. En un cambio libera el equipo que se había reservado.
+export function cancelarAccion(supabase, entrega) {
+  return cancelarVisita(supabase, { entrega, orden: null, motivo: 'El préstamo se finalizó', desde: 'oficina', pedirReprogramar: false })
+}
+
+// La última visita cancelada de un préstamo que espera que la oficina decida si
+// la reprograma, o null. Deja de esperar cuando la oficina dice que no, cuando
+// después de cancelarla se programó otra visita igual o, si era la entrega del
+// préstamo, cuando el préstamo ya tiene fecha otra vez (salió de "Borrador").
+// orden: con estado y visitas (entregas con estado, tipo, datos, fecha_creacion).
+export function visitaPorReprogramar(orden) {
+  if (!orden || ['Finalizada', 'Cancelada'].includes(orden.estado?.nombre)) return null
+  const visitas = orden.visitas || []
+  const esperando = visitas.filter(v => {
+    const c = v.datos?.cancelacion
+    if (v.estado?.nombre !== 'Cancelada' || !c?.pedir_reprogramar || c.decision) return false
+    if (v.tipo === 'entrega') return orden.estado?.nombre === 'Borrador'
+    const desde = new Date(c.fecha).getTime()
+    return !visitas.some(o => o.id !== v.id && o.tipo === v.tipo && !!o.datos?.recarga === !!v.datos?.recarga
+      && new Date(o.fecha_creacion || 0).getTime() > desde)
+  })
+  return esperando.sort((a, b) => new Date(b.datos.cancelacion.fecha) - new Date(a.datos.cancelacion.fecha))[0] || null
+}
+
+// A dónde ir para reprogramarla: el mismo asistente de Préstamos con los mismos
+// equipos (recogida, recarga, cambio) o el préstamo, para ponerle fecha nueva a
+// la entrega. Lo lee OrdenesClient (?abrir=&accion=&equipos=).
+export function urlReprogramar(orden, visita) {
+  const q = new URLSearchParams({ abrir: orden.id })
+  if (visita.tipo !== 'entrega') {
+    q.set('accion', esRecargaVisita(visita) ? 'recarga' : accionDeEntrega(visita))
+    const ids = visita.tipo === 'cambio'
+      ? (visita.datos?.cambios || []).map(c => c.orden_equipo_id)
+      : (visita.datos?.equipos || []).map(x => x.orden_equipo_id)
+    q.set('equipos', ids.filter(Boolean).join(','))
+  }
+  return `/ordenes?${q}`
+}
+
+// La oficina decide no reprogramarla: el aviso desaparece
+export async function decidirNoReprogramar(supabase, visita, por = null) {
+  const cancelacion = { ...(visita.datos?.cancelacion || {}), decision: { valor: 'no_reprogramar', por: por ? { id: por.id || null, nombre: por.nombre || null } : null, fecha: new Date().toISOString() } }
+  return supabase.from('entregas').update({ datos: { ...(visita.datos || {}), cancelacion } }).eq('id', visita.id)
+}
+
+// Frase corta de la cancelación: "Cancelada por Juan · en camino"
+export function textoCancelacion(visita) {
+  const c = visita?.datos?.cancelacion
+  if (!c) return null
+  return [c.por?.nombre && `por ${c.por.nombre}`, c.estaba === 'en camino' ? 'ya iba en camino' : null].filter(Boolean).join(' · ')
 }
 
 // Lo que la acción cambia en los equipos y el préstamo

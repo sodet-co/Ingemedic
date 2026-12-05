@@ -8,7 +8,9 @@ export const ESTADOS_ENTREGA = {
   NoIniciada: '14b43a74-439d-4647-855e-4693339db133',
   EnProgreso: '00baf9e1-8e9d-4da5-b16d-acbfdf3b4354',
   Completada: 'b1f845f1-d69e-4ec8-985b-c7f27c50818c',
+  Cancelada:  '76e2de2b-07e1-4165-8f8c-e9cedbe016e7',
 }
+export const ESTADO_OS_BORRADOR   = 'c0b30011-e902-437d-ab1b-b33f753a04d7'
 export const ESTADO_OS_ENTREGADA  = 'acafaf48-918e-4681-bf31-3111c218bcc9'
 export const ESTADO_OS_EN_REPARTO = 'e87fa300-a4c7-4225-b618-faf162ccf7ef'
 

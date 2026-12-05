@@ -863,8 +863,10 @@ export default function MantenimientosClient({ mantenimientosIniciales, equipos,
       </div>
 
       {/* ── DETALLE (ventana ancha; en celular, hoja desde abajo) ── */}
+      {/* Ventana de detalle en z-50, como en los demás módulos: con z-30 las barras fijas del
+          panel en el celular (arriba y abajo, z-40) quedaban encima y tapaban el encabezado */}
       {drawer && (
-        <VentanaDetalle onCerrar={() => setDrawer(null)} z="z-30">
+        <VentanaDetalle onCerrar={() => setDrawer(null)}>
             <div className={`px-6 py-4 border-b flex items-start justify-between flex-shrink-0 bg-[#1B3A6B]`}>
               <div>
                 <div className="text-[11px] text-white/60">{drawer.codigo} · {drawer.equipo?.codigo}</div>
@@ -990,7 +992,7 @@ export default function MantenimientosClient({ mantenimientosIniciales, equipos,
         const listaSel = listas.find(l => l.id === form.lista_id)
         return (
         <>
-          <div className="fixed inset-0 bg-black/30 z-40 backdrop-blur-sm" onClick={() => intentarCerrarModal()} />
+          <div className="fixed inset-0 bg-black/30 z-50 backdrop-blur-sm" onClick={() => intentarCerrarModal()} />
           <div className="fixed inset-0 z-50 flex items-stretch md:items-center justify-center p-0 md:p-4 pointer-events-none">
             <div className="pointer-events-auto bg-white md:rounded-2xl w-full max-w-[1120px] h-[100dvh] md:h-auto md:max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
               onClick={e => e.stopPropagation()}>
@@ -1113,7 +1115,7 @@ export default function MantenimientosClient({ mantenimientosIniciales, equipos,
       {/* ── MODAL CIERRE ── */}
       {modalCierre && (
         <>
-          <div className="fixed inset-0 bg-black/40 z-40 backdrop-blur-sm" onClick={() => setModalCierre(null)} />
+          <div className="fixed inset-0 bg-black/40 z-50 backdrop-blur-sm" onClick={() => setModalCierre(null)} />
           <div className="fixed inset-0 z-50 flex items-stretch md:items-center justify-center p-0 md:p-4">
             <div className="bg-white md:rounded-2xl w-full md:max-w-[720px] h-[100dvh] md:h-auto max-h-[100dvh] md:max-h-[calc(100vh-2rem)] flex flex-col shadow-2xl overflow-hidden"
               onClick={e => e.stopPropagation()}>

@@ -70,7 +70,8 @@ export function RutaAnimada({ inicio, compacto = false }) {
   )
 }
 
-// Vista completa de la entrega en curso
+// Vista completa de la entrega en curso. Cancelarla no va aquí, junto a
+// "Registrar" (un toque por error en la calle): va en el encabezado de quien la muestra.
 export default function EntregaEnCurso({ entrega, onRegistrar }) {
   const orden = entrega.orden || {}
   const p = orden.paciente

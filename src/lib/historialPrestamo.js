@@ -65,7 +65,15 @@ export function armarHistorialPrestamo(orden, bitacora = []) {
           quien: v.modo === 'oficina' ? quien(v.id) : null,
         })
       } else if (estado === 'Cancelada') {
-        ev.push({ tipo: 'cancelado', fecha: v.fecha_creacion || v.fecha_programada, texto: `${nombre} cancelada`, detalle: eqs, quien: quien(v.id, 'cancelar') || quien(orden.id, 'cancelar') })
+        // Con motivo, quién y cuándo desde que existe "no se pudo hacer" (datos.cancelacion)
+        const c = v.datos?.cancelacion
+        ev.push({
+          tipo: 'cancelado', fecha: c?.fecha || v.fecha_creacion || v.fecha_programada,
+          texto: `${nombre} cancelada${c?.desde === 'repartidor' ? ' por el repartidor' : ''}`,
+          detalle: [eqs, c?.motivo && `motivo: “${c.motivo}”`, c?.estaba === 'en camino' && 'ya iba en camino',
+            c?.decision?.valor === 'no_reprogramar' && 'no se reprogramó'].filter(Boolean).join(' · '),
+          quien: c?.por?.nombre || quien(v.id, 'cancelar') || quien(orden.id, 'cancelar'),
+        })
       } else if (accion !== 'prestamo') {
         ev.push({ tipo: 'programado', fecha: v.fecha_creacion || v.fecha_programada,
           texto: `${nombre} programada ${como}${v.fecha_programada ? ` para el ${formatear(v.fecha_programada, { hour: '2-digit', minute: '2-digit' })}` : ''}`,

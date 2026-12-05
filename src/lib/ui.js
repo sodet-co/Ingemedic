@@ -24,6 +24,8 @@ export const ui = {
   btnAzul: 'inline-flex items-center justify-center gap-1.5 h-[38px] px-4 rounded-[9px] bg-[#1B3A6B] text-white text-[13px] font-semibold hover:bg-[#152D54] disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap flex-shrink-0',
   btnSecundario: 'inline-flex items-center justify-center gap-1.5 h-[38px] px-4 rounded-[9px] bg-white border border-slate-200 text-slate-600 text-[13px] font-medium hover:border-slate-300 hover:text-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap flex-shrink-0',
   btnPeligro: 'inline-flex items-center justify-center gap-1.5 h-[38px] px-4 rounded-[9px] bg-white border border-red-200 text-red-500 text-[13px] font-medium hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap flex-shrink-0',
+  // Acción destructiva secundaria como texto (p. ej. Cancelar una visita): sin caja, solo rojo
+  btnTextoPeligro: 'inline-flex items-center justify-center gap-1.5 h-[38px] px-2.5 rounded-[9px] text-red-600 text-[13px] font-semibold hover:bg-red-50 active:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap flex-shrink-0',
   // Botón chico para encabezados de detalle (PDF, Excel…)
   btnChico: 'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-[8px] bg-white border border-slate-200 text-slate-600 text-[12px] font-semibold hover:border-slate-300 hover:text-slate-800 disabled:opacity-50 transition-colors whitespace-nowrap flex-shrink-0',
   btnIcono: 'w-8 h-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors flex-shrink-0',

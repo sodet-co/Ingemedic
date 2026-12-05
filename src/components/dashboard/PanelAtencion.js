@@ -6,8 +6,9 @@ import { useUsuarioActual } from '@/lib/usuario-context'
 import { REGLAS_ATENCION, clavePospuesto } from '@/lib/atencion'
 import { diasParaVencer } from '@/lib/vigencia'
 import { registrarBitacora } from '@/lib/bitacora'
-import { hoyBogota, sumarDias, formatearSoloFecha, paraGuardar } from '@/lib/fechas'
-import { AlertTriangle, Clock, ChevronRight, CheckCircle2, Calendar, Timer, X, RefreshCw } from 'lucide-react'
+import { hoyBogota, sumarDias, formatearSoloFecha, paraGuardar, formatear } from '@/lib/fechas'
+import { urlReprogramar, decidirNoReprogramar, nombreVisita, textoCancelacion } from '@/lib/accionesPrestamo'
+import { AlertTriangle, Clock, ChevronRight, CheckCircle2, Calendar, Timer, X, RefreshCw, Ban } from 'lucide-react'
 
 // A partir de este número de ítems, la regla se colapsa a una sola línea
 // con el conteo — pintar uno por uno deja de ser navegable y el detalle
@@ -124,6 +125,19 @@ export default function PanelAtencion({ reglas, abierto, onCerrar }) {
     router.refresh()
   }
 
+  // Visita cancelada: la oficina decide no reprogramarla y el aviso desaparece
+  async function noReprogramar(reglaId, orden) {
+    const v = orden._visita
+    setGuardando(true)
+    const { error } = await decidirNoReprogramar(supabase, v, usuario ? { id: usuario.id, nombre: usuario.nombre } : null)
+    setGuardando(false)
+    if (error) return
+    await registrarBitacora({ modulo: 'entregas', accion: 'editar', entidad: nombreVisita(v).toLowerCase(), entidad_id: v.id,
+      detalle: { descripcion: `Decidió no reprogramar la ${nombreVisita(v).toLowerCase()} cancelada del préstamo ${orden.codigo}` } })
+    quitarItemLocal(reglaId, orden.id)
+    router.refresh()
+  }
+
   async function posponer(reglaId, orden, dias) {
     const clave = clavePospuesto(reglaId, orden.id)
     // Se pospone a nivel de día (hasta el inicio del día N, hora Bogotá),
@@ -203,6 +217,38 @@ export default function PanelAtencion({ reglas, abierto, onCerrar }) {
                     const dias = diasParaVencer(orden)
                     const etiquetaDias = dias === null ? '' : dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? 'Vence hoy' : `Vence en ${dias}d`
                     const claveAccion = `${orden.id}`
+
+                    if (r.id === 'visitas_canceladas') {
+                      const v = orden._visita
+                      const c = v?.datos?.cancelacion || {}
+                      return (
+                        <div key={orden.id} className="p-3 border border-slate-100 rounded-lg">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[12px] font-bold text-slate-700">{orden.codigo}</span>
+                            <span className="text-[11px] font-semibold" style={{ color: estilo.texto }}>{formatear(c.fecha, { hour: '2-digit', minute: '2-digit' })}</span>
+                          </div>
+                          <div className="text-[12.5px] text-slate-600 mt-0.5 truncate">
+                            {orden.cliente?.nombre}
+                            {orden.paciente?.nombre && <span className="text-slate-400"> · {orden.paciente.nombre}</span>}
+                          </div>
+                          <div className="flex items-start gap-1.5 text-[12.5px] text-slate-700 mt-1.5">
+                            <Ban size={13} className="flex-shrink-0 mt-0.5" style={{ color: estilo.texto }} />
+                            <span><span className="font-semibold">{nombreVisita(v)} cancelada{textoCancelacion(v) ? ` ${textoCancelacion(v)}` : ''}:</span> “{c.motivo}”</span>
+                          </div>
+                          <div className="flex items-center gap-3 mt-2.5">
+                            <span className="text-[11.5px] text-slate-500">¿Reprogramarla?</span>
+                            <button type="button" onClick={() => window.location.assign(urlReprogramar(orden, v))}
+                              className="flex items-center gap-1 text-[11.5px] font-semibold text-[#1B3A6B] hover:underline">
+                              <Calendar size={12} /> Reprogramar
+                            </button>
+                            <button type="button" disabled={guardando} onClick={() => noReprogramar(r.id, orden)}
+                              className="flex items-center gap-1 text-[11.5px] font-semibold text-slate-500 hover:underline disabled:opacity-50">
+                              <X size={12} /> No reprogramar
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    }
 
                     if (r.id === 'recargas_pendientes') {
                       return (
