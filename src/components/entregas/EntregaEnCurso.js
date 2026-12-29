@@ -1,6 +1,6 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { Truck, MapPin, Phone, Navigation, Package, User, Clock, CheckCircle2, ArrowRight } from 'lucide-react'
+import { Truck, MapPin, Phone, Navigation, Package, User, Clock, CheckCircle2, ArrowRight, ListChecks } from 'lucide-react'
 import { NOMBRE_ACCION, accionDeEntrega, nombreVisita } from '@/lib/accionesPrestamo'
 import { urlGoogleMaps, urlWaze } from '@/lib/mapas'
 import { puntoDe } from '@/lib/ubicacion'
@@ -72,7 +72,8 @@ export function RutaAnimada({ inicio, compacto = false }) {
 
 // Vista completa de la entrega en curso. Cancelarla no va aquí, junto a
 // "Registrar" (un toque por error en la calle): va en el encabezado de quien la muestra.
-export default function EntregaEnCurso({ entrega, onRegistrar }) {
+// onParcial: registrar solo una parte de los equipos (solo si hay más de uno).
+export default function EntregaEnCurso({ entrega, onRegistrar, onParcial }) {
   const orden = entrega.orden || {}
   const p = orden.paciente
   const c = orden.cliente || entrega.cliente || {}
@@ -151,6 +152,12 @@ export default function EntregaEnCurso({ entrega, onRegistrar }) {
         <button onClick={onRegistrar}
           className="w-full flex items-center justify-center gap-2 py-3.5 bg-[#0F7B55] text-white rounded-[12px] text-[15px] font-bold hover:bg-[#0a5c3f]">
           <CheckCircle2 size={18} /> Llegué · Registrar {nombre.toLowerCase()}
+        </button>
+      )}
+      {onParcial && equipos.length > 1 && (
+        <button onClick={onParcial}
+          className="w-full flex items-center justify-center gap-2 py-3 bg-white border border-slate-200 text-slate-600 rounded-[12px] text-[14px] font-semibold hover:border-slate-300">
+          <ListChecks size={16} /> Registrar solo una parte
         </button>
       )}
     </div>

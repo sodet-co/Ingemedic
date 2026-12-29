@@ -42,7 +42,7 @@ export default function ActasEquipo({ equipo, onToast }) {
     const [{ data: ordenes }, { data: visitas }, { data: actas }] = await Promise.all([
       supabase.from('ordenes_servicio').select('id, codigo, cliente_id').in('id', ordenIds),
       supabase.from('entregas').select('id, codigo, tipo, modo, orden_id, datos, recibido_por, fecha_completada, estado:estados_entrega(nombre)').in('orden_id', ordenIds),
-      supabase.from('actas').select(CAMPOS_ACTA).in('orden_id', ordenIds).order('fecha_firma'),
+      supabase.from('actas').select(CAMPOS_ACTA).in('orden_id', ordenIds).or('accion.is.null,accion.neq.anulada').order('fecha_firma'),
     ])
     const deEquipo = v => v.tipo === 'entrega'
       || (v.datos?.equipos || []).some(x => x.equipo?.id === equipo.id)

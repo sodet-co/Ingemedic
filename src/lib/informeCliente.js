@@ -53,7 +53,8 @@ export function armarInforme(ordenes = [], { esCliente = true, entregas = [] } =
         agregar(`p|${o.id}|${dia(oe.fecha_entrega)}|${tipo}`, { tipo: 'prestamo', fecha: oe.fecha_entrega, equipo: tipo, persona }, codigo)
         historia(oe.equipo, { tipo: 'prestamo', fecha: oe.fecha_entrega, texto: `Prestado${persona ? (esCliente ? ` a ${persona}` : ` por ${persona}`) : ''}` })
       }
-      if (oe.fecha_devolucion) {
+      // Lo que iba en una entrega y no se recibió nunca llegó: no es una devolución
+      if (oe.fecha_devolucion && !/^No se entregó/i.test(oe.observaciones_devolucion || '')) {
         const obs = oe.observaciones_devolucion || ''
         historia(oe.equipo, /^Cambiado por/i.test(obs)
           ? { tipo: 'cambio', fecha: oe.fecha_devolucion, texto: `Cambiado por ${obs.replace(/^Cambiado por\s*/i, '')}` }

@@ -39,6 +39,8 @@ export function armarHistorialPrestamo(orden, bitacora = []) {
         const obs = oe.observaciones_devolucion || ''
         ev.push(/^Cambiado por/i.test(obs)
           ? { tipo: 'cambio', fecha: oe.fecha_devolucion, texto: `${oe.equipo?.codigo} ${obs.charAt(0).toLowerCase()}${obs.slice(1)}`, detalle: nombreEquipo(oe.equipo) }
+          : /^No se entregó/i.test(obs)
+          ? { tipo: 'cancelado', fecha: oe.fecha_devolucion, texto: `No se entregó ${oe.equipo?.codigo} · ${nombreEquipo(oe.equipo)}`, detalle: obs.replace(/^No se entregó\s*—?\s*/i, '') || null }
           : { tipo: 'devolucion', fecha: oe.fecha_devolucion, texto: `Devuelto ${oe.equipo?.codigo} · ${nombreEquipo(oe.equipo)}`, detalle: obs || null })
       }
     }
@@ -52,7 +54,7 @@ export function armarHistorialPrestamo(orden, bitacora = []) {
       const nombre = esRecargaVisita(v) ? 'Recarga' : NOMBRE_ACCION[accion]
       // La entrega del préstamo no guarda sus equipos: son los del préstamo (sin los que entraron en un cambio)
       const eqs = v.tipo === 'cambio' ? (v.datos?.cambios || []).map(c => `${c.sale?.codigo} → ${c.entra?.codigo}`).join(' · ')
-        : accion === 'prestamo' ? (orden.equipos || []).filter(oe => !entrantes.has(oe.equipo?.id)).map(oe => `${oe.equipo?.codigo} ${nombreEquipo(oe.equipo)}`).join(' · ')
+        : accion === 'prestamo' ? (orden.equipos || []).filter(oe => !entrantes.has(oe.equipo?.id) && !(v.datos?.parcial?.fuera || []).some(x => x.orden_equipo_id === oe.id)).map(oe => `${oe.equipo?.codigo} ${nombreEquipo(oe.equipo)}`).join(' · ')
         : lista((v.datos?.equipos || []).map(x => x.equipo))
       const como = v.modo === 'oficina' ? 'en oficina' : `a domicilio${v.repartidor?.nombre ? ` por ${v.repartidor.nombre}` : ''}`
       const estado = v.estado?.nombre
@@ -61,12 +63,15 @@ export function armarHistorialPrestamo(orden, bitacora = []) {
         const texto = accion === 'prestamo' ? `Entregado a domicilio${v.repartidor?.nombre ? ` por ${v.repartidor.nombre}` : ''}` : `${nombre} ${como}`
         ev.push({
           tipo, fecha: v.fecha_completada, texto, visita: v,
-          detalle: [eqs, v.recibido_por && `${accion === 'devolucion' ? 'entregó' : 'recibió'} ${v.recibido_por}`, v.modo !== 'oficina' && duracion(v.duracion_minutos), v.datos?.motivo && `motivo: ${v.datos.motivo}`].filter(Boolean).join(' · '),
+          detalle: [eqs, v.recibido_por && `${accion === 'devolucion' ? 'entregó' : 'recibió'} ${v.recibido_por}`, v.modo !== 'oficina' && duracion(v.duracion_minutos), v.datos?.motivo && `motivo: ${v.datos.motivo}`,
+            accion !== 'prestamo' && v.datos?.parcial?.fuera?.length && `quedó pendiente ${v.datos.parcial.fuera.map(x => x.codigo).join(', ')}: ${v.datos.parcial.motivo}`].filter(Boolean).join(' · '),
           quien: v.modo === 'oficina' ? quien(v.id) : null,
         })
       } else if (estado === 'Cancelada') {
         // Con motivo, quién y cuándo desde que existe "no se pudo hacer" (datos.cancelacion)
         const c = v.datos?.cancelacion
+        // Volvió a "Por iniciar", se entregó en oficina o se deshizo: ya lo cuenta la bitácora
+        if (c?.reemplazada) continue
         ev.push({
           tipo: 'cancelado', fecha: c?.fecha || v.fecha_creacion || v.fecha_programada,
           texto: `${nombre} cancelada${c?.desde === 'repartidor' ? ' por el repartidor' : ''}`,
@@ -83,7 +88,10 @@ export function armarHistorialPrestamo(orden, bitacora = []) {
 
     // De la bitácora: vigencia, frecuencia de recarga y cancelación
     for (const b of bitacora.filter(b => b.entidad_id === orden.id)) {
-      if (b.accion === 'editar' && b.detalle && 'fecha_vigencia' in b.detalle && !b.detalle.cliente_id) {
+      if (b.detalle?.historial) {
+        // Correcciones de la oficina (lib/gestionPrestamo.js)
+        ev.push({ tipo: b.detalle.historial.tipo, fecha: b.fecha, texto: b.detalle.historial.texto, detalle: b.detalle.motivo ? `motivo: “${b.detalle.motivo}”` : null, quien: b.usuario?.nombre })
+      } else if (b.accion === 'editar' && b.detalle && 'fecha_vigencia' in b.detalle && !b.detalle.cliente_id) {
         ev.push({ tipo: 'vigencia', fecha: b.fecha, texto: b.detalle.fecha_vigencia ? `Vigencia hasta el ${formatearSoloFecha(b.detalle.fecha_vigencia)}` : 'Préstamo sin fecha de vencimiento', quien: b.usuario?.nombre })
       } else if (b.accion === 'editar' && b.detalle && 'recarga_cada_dias' in b.detalle) {
         ev.push({ tipo: 'recarga', fecha: b.fecha, texto: b.detalle.recarga_cada_dias ? `Recarga cada ${b.detalle.recarga_cada_dias} días` : 'Recarga solo a demanda', quien: b.usuario?.nombre })

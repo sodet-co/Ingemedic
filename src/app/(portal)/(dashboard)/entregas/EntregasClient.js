@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase'
 import {
   Package, CheckCircle2, Clock, Truck, X, Search,
   MapPin, Phone, FileText, User, AlertTriangle,
-  ArrowUpRight, ArrowDownLeft, Filter, Calendar, Lock, Loader2, Navigation, Ban
+  ArrowUpRight, ArrowDownLeft, Filter, Calendar, Lock, Loader2, Navigation, Ban, Store
 } from 'lucide-react'
 import LimpiarFiltros from '@/components/ui/LimpiarFiltros'
 import EncabezadoModulo from '@/components/ui/EncabezadoModulo'
@@ -24,8 +24,10 @@ import VentanaDetalle, { Columnas, EncabezadoDetalle } from '@/components/ui/Ven
 import EntregaEnCurso, { RutaAnimada } from '@/components/entregas/EntregaEnCurso'
 import DescargarActas from '@/components/actas/DescargarActas'
 import { crearEntrega, finalizarEntrega } from '@/lib/entregas'
-import { completarAccion, iniciarAccion, cancelarVisita, urlReprogramar, decidirNoReprogramar, accionDeEntrega, equiposDelActa, NOMBRE_ACCION, nombreVisita } from '@/lib/accionesPrestamo'
+import { completarAccion, iniciarAccion, cancelarVisita, pasoLaHora, urlReprogramar, decidirNoReprogramar, accionDeEntrega, equiposDelActa, NOMBRE_ACCION, nombreVisita } from '@/lib/accionesPrestamo'
 import ModalCancelarVisita from '@/components/entregas/ModalCancelarVisita'
+import GestionVisita from '@/components/entregas/GestionVisita'
+import ModalParcial, { parcialDe, datosSinFuera, equiposDeVisita } from '@/components/entregas/ModalParcial'
 import { useUsuarioActual } from '@/lib/usuario-context'
 
 // Leaflet solo en el navegador
@@ -119,7 +121,7 @@ function estaRetrasada(item) {
   return (new Date() - new Date(item.fecha_inicio)) / 3600000 > 4
 }
 
-export default function EntregasClient({ entregasIniciales, ordenesEnReparto, estados, estadosEquipo, empresa }) {
+export default function EntregasClient({ entregasIniciales, ordenesEnReparto, estados, listaRepartidores = [], empresa }) {
   const router   = useRouter()
   const supabase = createClient()
 
@@ -198,7 +200,12 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
   const [saving, setSaving]                     = useState(false)
   const [toast, setToast]                       = useState(null)
 
-  function cerrarRegistro() { setModalRegistro(null) }
+  function cerrarRegistro() { setModalRegistro(null); setParcial(null) }
+  // Cambiar repartidor/fecha o pasar a oficina (components/entregas/GestionVisita.js)
+  const [gestion, setGestion]                   = useState(null) // { que, orden, entrega }
+  // Entrega o recogida parcial: visita en la que se elige qué sí, y lo elegido
+  const [eligiendoParcial, setEligiendoParcial] = useState(null)
+  const [parcial, setParcial]                   = useState(null) // { fuera, motivo }
   // Cancelar una visita ("no se pudo hacer") y luego preguntar si se reprograma
   const [porCancelar, setPorCancelar]           = useState(null) // { entrega, orden }
   const [preguntaReprogramar, setPreguntaReprogramar] = useState(null) // { orden, visita, nombre }
@@ -326,7 +333,8 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
   }
 
   // ── REGISTRAR ENTREGA: paso de firma de actas (components/actas/FirmaActas.js) ──
-  function abrirRegistro(entrega) {
+  function abrirRegistro(entrega, conParcial = null) {
+    setParcial(conParcial)
     setModalRegistro(entrega)
   }
 
@@ -334,7 +342,8 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
   async function completarEntrega({ recibidoPor, firma, observaciones, datosActa }) {
     const entrega = modalRegistro
     if (esAccion(entrega)) {
-      const { error, cambios } = await completarAccion(supabase, { entrega, orden: entrega.orden, recibidoPor, firma, observaciones, datos: { datos_acta: datosActa } })
+      const { error, cambios } = await completarAccion(supabase, { entrega, orden: entrega.orden, recibidoPor, firma, observaciones,
+        datos: { datos_acta: datosActa, ...(parcial ? { ...datosSinFuera(entrega, parcial.fuera), parcial: parcialDe(entrega, parcial) } : {}) } })
       if (error) return error
       registrarBitacora({ modulo: 'entregas', accion: 'cerrar', entidad: nombreVisita(entrega).toLowerCase(), entidad_id: entrega.id, detalle: { codigo: entrega.codigo, recibido_por: recibidoPor } })
       skipSyncUntil.current = Date.now() + 2500
@@ -342,13 +351,13 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
       if (drawer?.id === entrega.id) setDrawer(prev => ({ ...prev, ...cambios }))
       setModalExito({
         titulo: nombreVisita(entrega), codigo: entrega.codigo, ordenCodigo: entrega.orden?.codigo,
-        cliente: entrega.orden?.cliente?.nombre || entrega.cliente?.nombre, equipos: equiposDeAccion(entrega),
+        cliente: entrega.orden?.cliente?.nombre || entrega.cliente?.nombre, equipos: equiposDeVisita(entrega).filter(x => !parcial?.fuera.includes(x.id)),
         recibidoPor, duracion: cambios.duracion_minutos, fecha: cambios.fecha_completada,
       })
       return null
     }
     const { error, erroresFirma, cambios } = await finalizarEntrega(supabase, {
-      entrega, recibidoPor, firma, observaciones, estadosEquipo,
+      entrega, recibidoPor, firma, observaciones, parcial: parcial && parcialDe(entrega, parcial),
     })
     if (error) return error
     registrarBitacora({ modulo: 'entregas', accion: 'cerrar', entidad: 'entrega', entidad_id: entrega.id, detalle: { codigo: entrega.codigo, tipo: entrega.tipo, recibido_por: recibidoPor } })
@@ -363,7 +372,7 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
       codigo: entrega.codigo,
       ordenCodigo: entrega.orden?.codigo,
       cliente: entrega.orden?.cliente?.nombre || entrega.cliente?.nombre,
-      equipos: entrega.orden?.equipos || [],
+      equipos: equiposDeVisita(entrega).filter(x => !parcial?.fuera.includes(x.id)),
       recibidoPor,
       duracion: cambios.duracion_minutos,
       fecha: cambios.fecha_completada,
@@ -762,10 +771,11 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
                   const paciente = esPendiente ? item.paciente : item.orden?.paciente
                   const nEquipos = esAccion(item) ? equiposDeAccion(item).length : (esPendiente ? item.equipos : item.orden?.equipos)?.filter(oe => !oe.fecha_devolucion).length || 0
                   const retrasada = !esPendiente && estaRetrasada(item)
+                  const pasada = (esPendiente || accionPendiente) && pasoLaHora(esPendiente ? item.fecha_entrega : item.fecha_programada)
                   const programada = esPendiente ? item.fecha_entrega : esAccion(item) ? item.fecha_programada : item.orden?.fecha_entrega
                   return (
                     <div key={item.id} onClick={() => esPendiente ? setModalOrden(item) : setDrawer(item)}
-                      className={`bg-white rounded-xl border shadow-sm p-3.5 cursor-pointer transition-all hover:shadow-md ${retrasada ? 'border-[#D81B43]/50' : 'border-slate-200 hover:border-slate-300'}`}>
+                      className={`bg-white rounded-xl border shadow-sm p-3.5 cursor-pointer transition-all hover:shadow-md ${retrasada || pasada ? 'border-[#D81B43]/50' : 'border-slate-200 hover:border-slate-300'}`}>
                       <div className="flex items-center gap-2 mb-1.5">
                         <span className="font-mono text-[11.5px] font-bold bg-slate-100 text-slate-700 px-1.5 py-0.5 rounded">{codigo}</span>
                         {esAccion(item) && <span className="text-[10.5px] font-bold text-[#6D28D9]">{nombreVisita(item)}</span>}
@@ -777,7 +787,7 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
                       </div>
                       {(esPendiente || accionPendiente) && (
                         <div className="flex items-center justify-between gap-2 mt-2.5">
-                          <span className="text-[11.5px] text-slate-500 flex items-center gap-1"><Clock size={11} /> {programada ? formatear(programada, { hour: '2-digit', minute: '2-digit' }) : 'Sin hora'}</span>
+                          <span className={`text-[11.5px] flex items-center gap-1 ${pasada ? 'font-bold text-[#D81B43]' : 'text-slate-500'}`}><Clock size={11} /> {pasada && 'Atrasada · '}{programada ? formatear(programada, { hour: '2-digit', minute: '2-digit' }) : 'Sin hora'}</span>
                           {puedeIniciar && accionPendiente ? (
                             <button onClick={e => { e.stopPropagation(); iniciarAccionLista(item) }} disabled={saving}
                               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#D81B43] text-white text-[12px] font-semibold rounded-[8px] hover:bg-[#B0172F] disabled:opacity-50">
@@ -866,6 +876,12 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
                 )}
           </>}>
               <div className="divide-y divide-slate-100">
+                <div className="px-5 py-4">
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => setGestion({ que: 'reprogramar', orden: modalOrden, entrega: null })} className={ui.btnChico}><Calendar size={13} /> Repartidor y fecha</button>
+                      <button type="button" onClick={() => setGestion({ que: 'oficina', orden: modalOrden, entrega: null })} className={ui.btnChico}><Store size={13} /> Se hizo en oficina</button>
+                    </div>
+                </div>
                 {/* A dónde va: el paciente (si no hay, el cliente), con Waze, Maps y llamar */}
                 {(() => {
                   const p = modalOrden.paciente, c = modalOrden.cliente
@@ -978,7 +994,15 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
 
             <Columnas izquierda={<>
               {drawer.estado?.nombre === 'En progreso' && (
-                <div className="p-5"><EntregaEnCurso entrega={drawer} onRegistrar={() => abrirRegistro(drawer)} /></div>
+                <div className="p-5"><EntregaEnCurso entrega={drawer} onRegistrar={() => abrirRegistro(drawer)} onParcial={() => setEligiendoParcial(drawer)} /></div>
+              )}
+              {!['Completada', 'Cancelada'].includes(drawer.estado?.nombre) && drawer.orden && (
+                <div className="px-5 py-4">
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" onClick={() => setGestion({ que: 'reprogramar', orden: drawer.orden, entrega: drawer })} className={ui.btnChico}><Calendar size={13} /> Repartidor y fecha</button>
+                      <button type="button" onClick={() => setGestion({ que: 'oficina', orden: drawer.orden, entrega: drawer })} className={ui.btnChico}><Store size={13} /> Se hizo en oficina</button>
+                    </div>
+                </div>
               )}
               {/* Timeline + cronómetro */}
               {drawer.estado?.nombre !== 'En progreso' && <div className="p-5">
@@ -1090,9 +1114,9 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
           titulo={`Registrar ${esAccion(modalRegistro) ? nombreVisita(modalRegistro).toLowerCase() : 'entrega'} · ${modalRegistro.codigo}`}
           {...(esAccion(modalRegistro) ? {
             accion: accionDeEntrega(modalRegistro), plantillaIds: modalRegistro.datos?.plantillas || [],
-            ...equiposDelActa(accionDeEntrega(modalRegistro), modalRegistro.datos),
+            ...equiposDelActa(accionDeEntrega(modalRegistro), parcial ? datosSinFuera(modalRegistro, parcial.fuera) : modalRegistro.datos),
             datosIniciales: { ...(modalRegistro.datos?.datos_acta || {}), motivo: modalRegistro.datos?.motivo },
-          } : {})}
+          } : parcial ? { soloEquipoIds: equiposDeVisita(modalRegistro).filter(x => !parcial.fuera.includes(x.id)).map(x => x.equipo?.id) } : {})}
           alFirmar={completarEntrega}
           onCancelar={cerrarRegistro}
           onHecho={() => { cerrarRegistro(); router.refresh() }} />
@@ -1158,6 +1182,14 @@ export default function EntregasClient({ entregasIniciales, ordenesEnReparto, es
             </div>
           </div>
         </>
+      )}
+
+      <GestionVisita visita={gestion} repartidores={listaRepartidores} onCerrar={() => setGestion(null)}
+        onHecho={(msg, tipo) => { setGestion(null); setDrawer(null); setModalOrden(null); showToast(msg, tipo); skipSyncUntil.current = 0; router.refresh() }} />
+
+      {eligiendoParcial && (
+        <ModalParcial entrega={eligiendoParcial} onCerrar={() => setEligiendoParcial(null)}
+          onSeguir={p => { const e = eligiendoParcial; setEligiendoParcial(null); abrirRegistro(e, p) }} />
       )}
 
       {porCancelar && (

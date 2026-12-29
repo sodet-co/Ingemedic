@@ -1,3 +1,4 @@
+import { cancelarVisitasPendientes } from '@/lib/accionesPrestamo'
 import { paraGuardar, hoyBogota } from '@/lib/fechas'
 
 // Supabase corta silenciosamente en 1000 filas si no se pagina explícitamente
@@ -167,10 +168,8 @@ export async function eliminarEquipos({ supabase, equipoIds, motivo }) {
   }
 
   const { data: estadosOrden } = await supabase.from('estados_orden').select('id, nombre')
-  const { data: estadosEntrega } = await supabase.from('estados_entrega').select('id, nombre')
   const { data: estadoBaja } = await supabase.from('estados_equipo').select('id').eq('nombre', 'Baja').maybeSingle()
   const idOrden = n => estadosOrden?.find(e => e.nombre === n)?.id
-  const idEntrega = n => estadosEntrega?.find(e => e.nombre === n)?.id
   if (!estadoBaja) return { error: { message: 'No se encontró el estado "Baja" en estados_equipo' } }
 
   // 1. Cerrar los préstamos en curso
@@ -196,11 +195,8 @@ export async function eliminarEquipos({ supabase, equipoIds, motivo }) {
     const nuevo = entregada ? 'Finalizada' : 'Cancelada'
     const { error: errOrden } = await supabase.from('ordenes_servicio').update({ estado_id: idOrden(nuevo) }).eq('id', orden.id)
     if (errOrden) return { error: errOrden }
-    if (!entregada && idEntrega('Cancelada')) {
-      let q = supabase.from('entregas').update({ estado_id: idEntrega('Cancelada') }).eq('orden_id', orden.id)
-      if (idEntrega('Completada')) q = q.neq('estado_id', idEntrega('Completada'))
-      await q
-    }
+    const { error: errVisitas } = await cancelarVisitasPendientes(supabase, orden.id, { motivo: 'El equipo se eliminó del inventario' })
+    if (errVisitas) return { error: errVisitas }
     ordenes.push({ codigo: orden.codigo, queda: nuevo })
   }
 

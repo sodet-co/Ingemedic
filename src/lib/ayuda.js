@@ -37,6 +37,14 @@ export const AYUDA = {
         'Escribe el motivo: queda cancelada y los equipos no cambian.',
         'Elige si la reprogramas. Si el repartidor la cancela, te llega el aviso.',
       ] },
+      { titulo: 'Cambiar repartidor o fecha', pasos: [
+        'Abre la visita y toca "Repartidor y fecha".',
+        'Si ya iba en camino, vuelve a "Por iniciar".',
+      ] },
+      { titulo: 'Se hizo en la oficina', pasos: [
+        'Abre la visita y toca "Se hizo en oficina".',
+        'Queda hecha hoy. Las actas se firman después en el préstamo.',
+      ] },
     ],
     estados: [
       ['Por iniciar', 'gris', 'Aún no sale'],
@@ -59,6 +67,13 @@ export const AYUDA = {
       { titulo: 'Si no se pudo hacer', pasos: [
         'Toca "Cancelar" (arriba en la tarjeta, junto a la hora) y escribe qué pasó.',
         'La oficina recibe el aviso y la reprograma.',
+      ] },
+      { titulo: 'Si no reciben o no entregan todo', pasos: [
+        'Toca "Registrar solo una parte".',
+        'Deja marcados los que sí y escribe por qué los demás no.',
+      ] },
+      { titulo: 'Si la iniciaste por error', pasos: [
+        'Toca "Todavía no he salido": vuelve a "Por iniciar".',
       ] },
     ],
     video: null,
@@ -106,6 +121,13 @@ export const AYUDA = {
       ] },
       { titulo: 'Formatos', pasos: [
         'Abre el préstamo y toca "Ver formatos" o "Descargar PDF".',
+      ] },
+      { titulo: 'Corregir un préstamo', pasos: [
+        'Ábrelo y toca "Más".',
+        '"Editar préstamo": cliente, paciente u observaciones.',
+        '"Agregar equipos": antes de la entrega o con el préstamo ya entregado.',
+        '"Reabrir préstamo": si se finalizó o canceló por error.',
+        '"Deshacer la entrega": si se registró una entrega que no se hizo.',
       ] },
     ],
     estados: [

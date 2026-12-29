@@ -3,7 +3,7 @@ import { registrarBitacora } from '@/lib/bitacora'
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
-import { paraGuardar, paraInput, formatear, formatearSoloFecha, hoyBogota, sumarDias } from '@/lib/fechas'
+import { formatear, formatearSoloFecha, hoyBogota, sumarDias } from '@/lib/fechas'
 import { estaVencida, diasParaVencer } from '@/lib/vigencia'
 import { IconoTipo } from '@/components/inventario/IconoTipo'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
@@ -22,14 +22,21 @@ import NuevoPrestamo from '@/components/prestamos/NuevoPrestamo'
 import AccionPrestamo from '@/components/prestamos/AccionPrestamo'
 import HistorialPrestamo, { UltimoEvento } from '@/components/prestamos/HistorialPrestamo'
 import { seRecarga } from '@/lib/actas/acciones'
-import { cancelarAccion, cancelarVisita, visitaPorReprogramar, decidirNoReprogramar, textoCancelacion, esRecargaVisita, proximaRecarga, NOMBRE_ACCION, accionDeEntrega, nombreVisita } from '@/lib/accionesPrestamo'
+import { cancelarVisitasPendientes, visitaAtrasada, recargaProgramada, cancelarVisita, visitaPorReprogramar, decidirNoReprogramar, textoCancelacion, esRecargaVisita, proximaRecarga, NOMBRE_ACCION, accionDeEntrega, nombreVisita } from '@/lib/accionesPrestamo'
+import GestionVisita from '@/components/entregas/GestionVisita'
+import ModalAgregarEquipos from '@/components/prestamos/ModalAgregarEquipos'
+import ModalEditarPrestamo from '@/components/prestamos/ModalEditarPrestamo'
+import ModalReabrir from '@/components/prestamos/ModalReabrir'
+import { agregarEquipos, editarPrestamo, reabrirPrestamo, deshacerEntrega, entregaDeshacible, equiposQueVuelven } from '@/lib/gestionPrestamo'
+import { textoAtraso, tituloAtraso } from '@/lib/atencion'
+import { NO_ENTREGADO } from '@/lib/entregas'
 import ModalCancelarVisita from '@/components/entregas/ModalCancelarVisita'
 import Modal from '@/components/ui/Modal'
 import { useUsuarioActual } from '@/lib/usuario-context'
 import { useOrdenable } from '@/hooks/useOrdenable'
 import { usePaginacion } from '@/hooks/usePaginacion'
 import {
-  Plus, X, Search, FileText, CheckCircle2, AlertTriangle, Clock, User, Edit3, Truck, ChevronRight, Ban, ArrowLeftRight, Undo2, RefreshCw, MoreHorizontal
+  Plus, X, Search, FileText, CheckCircle2, AlertTriangle, Clock, User, Edit3, Truck, ChevronRight, Ban, ArrowLeftRight, Undo2, RefreshCw, MoreHorizontal, RotateCcw, Store
 } from 'lucide-react'
 
 const E = {
@@ -196,10 +203,10 @@ export default function OrdenesClient({
     if (desdeUrl) setFiltroAtencion(desdeUrl)
   }, [])
   const [drawer, setDrawer]             = useState(null)
-  const [editRepartidor, setEditRepartidor] = useState(false)
-  const [nuevoRepartidor, setNuevoRepartidor] = useState('')
-  const [editFecha, setEditFecha] = useState(false)
-  const [nuevaFecha, setNuevaFecha] = useState('')
+  // Cambiar repartidor/fecha de una visita o pasarla a oficina: { que, orden, entrega }
+  const [gestion, setGestion] = useState(null)
+  // Correcciones del préstamo (lib/gestionPrestamo.js): 'agregar' | 'editar' | 'reabrir' | 'deshacer'
+  const [correccion, setCorreccion] = useState(null)
   const [editVigencia, setEditVigencia] = useState(false)
   const [nuevaVigencia, setNuevaVigencia] = useState(null)
 
@@ -332,10 +339,11 @@ export default function OrdenesClient({
       }
       if (filtroPaciente && !o.paciente?.nombre?.toLowerCase().includes(filtroPaciente.toLowerCase())) return false
       if (filtroAtencion === 'prestamos_vencidos' && !estaVencida(o)) return false
+      if (filtroAtencion === 'visitas_atrasadas' && !visitaAtrasada(o)) return false
       if (filtroAtencion === 'visitas_canceladas' && !visitaPorReprogramar(o)) return false
       if (filtroAtencion === 'recargas_pendientes') {
         const proxima = proximaRecarga(o)
-        if (!proxima || proxima.slice(0, 10) > sumarDias(hoyBogota(), 1)) return false
+        if (recargaProgramada(o) || !proxima || proxima.slice(0, 10) > sumarDias(hoyBogota(), 1)) return false
       }
       if (filtroAtencion === 'prestamos_por_vencer') {
         const dias = diasParaVencer(o)
@@ -362,10 +370,6 @@ export default function OrdenesClient({
     setMenuMas(false)
     if (!drawer && listaScrollRef.current) listaScrollTop.current = listaScrollRef.current.scrollTop
     setDrawer(orden)
-    setEditRepartidor(false)
-    setNuevoRepartidor(orden.repartidor_id || '')
-    setEditFecha(false)
-    setNuevaFecha(orden.fecha_entrega ? paraInput(orden.fecha_entrega) : '')
     setModalDevolucion(null)
   }
 
@@ -383,13 +387,11 @@ export default function OrdenesClient({
     // vuelven a "Disponible" (los que están en mantenimiento siguen así)
     let errorLiberar = null
     if (transicion.nombre === 'Finalizada') {
-      ;({ error: errorLiberar } = await cerrarEquiposAbiertos({ supabase, ordenId: orden.id, nota: 'Préstamo finalizado' }))
-      // Lo que quedó programado (recogidas, recargas, cambios) ya no aplica; en
-      // un cambio esto libera el equipo nuevo que estaba reservado
-      for (const v of (orden.visitas || []).filter(v => v.tipo !== 'entrega' && !['Completada', 'Cancelada'].includes(v.estado?.nombre))) {
-        const { error } = await cancelarAccion(supabase, v)
-        if (error && !errorLiberar) errorLiberar = error
-      }
+      // Lo que quedó programado o en camino ya no aplica (en un cambio, libera el equipo reservado)
+      const visitas = await cancelarVisitasPendientes(supabase, orden.id)
+      const equiposCerrados = await cerrarEquiposAbiertos({ supabase, ordenId: orden.id, nota: 'Préstamo finalizado' })
+      errorLiberar = equiposCerrados.error || visitas.error
+      registrarBitacora({ modulo: 'ordenes', accion: 'editar', entidad: 'préstamo', entidad_id: orden.id, detalle: { codigo: orden.codigo, descripcion: `Finalizó el préstamo ${orden.codigo} sin acta` } })
     }
 
     const nuevoEstado = { id: transicion.id, nombre: transicion.nombre }
@@ -399,24 +401,6 @@ export default function OrdenesClient({
     if (errorLiberar) showToast('La orden se finalizó, pero no se pudo liberar algún equipo: ' + errorLiberar.message, 'error')
     else showToast(transicion.nombre === 'Finalizada' ? 'Orden finalizada — equipos liberados' : `Orden → ${transicion.nombre}`)
     router.refresh()
-  }
-
-  // ── GUARDAR FECHA ENTREGA ────────────────────────────────
-  async function guardarFecha() {
-    if (!nuevaFecha) { showToast('Selecciona fecha y hora', 'error'); return }
-    const fechaISO = paraGuardar(nuevaFecha)
-    const { data, error } = await supabase.from('ordenes_servicio')
-      .update({ fecha_entrega: fechaISO })
-      .eq('id', drawer.id)
-      .select('estado_id, estado:estados_orden(id, nombre)')
-      .single()
-    if (error) { showToast('Error: ' + error.message, 'error'); return }
-    const nuevoEstado = data?.estado || drawer.estado
-    const updOrden = { ...drawer, fecha_entrega: fechaISO, estado: nuevoEstado }
-    setOrdenes(prev => prev.map(o => o.id === drawer.id ? updOrden : o))
-    setDrawer(updOrden)
-    setEditFecha(false)
-    showToast(nuevoEstado?.nombre === 'Programada' ? '✓ Fecha guardada — orden programada' : 'Fecha guardada')
   }
 
   // ── GUARDAR VIGENCIA ─────────────────────────────────────
@@ -435,23 +419,54 @@ export default function OrdenesClient({
     showToast(nuevaVigencia ? 'Vigencia actualizada' : 'Préstamo marcado como indefinido')
   }
 
-  // ── REASIGNAR REPARTIDOR ─────────────────────────────────
-  async function guardarRepartidor() {
-    if (!nuevoRepartidor) { showToast('Selecciona un repartidor', 'error'); return }
-    const { data, error } = await supabase.from('ordenes_servicio')
-      .update({ repartidor_id: nuevoRepartidor })
-      .eq('id', drawer.id)
-      .select('estado_id, estado:estados_orden(id, nombre)')
-      .single()
-    if (error) { showToast('Error: ' + error.message, 'error'); return }
-    const rep = usuarios.find(u => u.id === nuevoRepartidor)
-    // El trigger puede haber cambiado el estado a Programada
-    const nuevoEstado = data?.estado || drawer.estado
-    const updOrden = { ...drawer, repartidor_id: nuevoRepartidor, repartidor: rep || drawer.repartidor, estado: nuevoEstado }
-    setOrdenes(prev => prev.map(o => o.id === drawer.id ? updOrden : o))
-    setDrawer(updOrden)
-    setEditRepartidor(false)
-    showToast(nuevoEstado?.nombre === 'Programada' ? '✓ Repartidor asignado — orden programada' : 'Repartidor asignado')
+  // ── CORREGIR EL PRÉSTAMO (lib/gestionPrestamo.js) ────────
+  // `historial` es lo que sale en el historial del préstamo; `descripcion`, en la bitácora
+  function corregido(mensaje, { descripcion, historial, motivo }) {
+    registrarBitacora({ modulo: 'ordenes', accion: 'editar', entidad: 'préstamo', entidad_id: drawer.id, detalle: { codigo: drawer.codigo, descripcion, historial, ...(motivo ? { motivo } : {}) } })
+    setCorreccion(null)
+    showToast(mensaje)
+    router.refresh() // el detalle abierto se actualiza solo con los datos nuevos
+    return null
+  }
+  async function guardarAgregados({ equipos: nuevos, fecha }) {
+    const { error, entregada } = await agregarEquipos(supabase, { orden: drawer, equipos: nuevos, fecha, plantillas, equiposActuales: equiposDrawer.map(oe => oe.equipo) })
+    if (error) return error
+    const codigos = nuevos.map(e => e.codigo).join(', ')
+    const n = `${nuevos.length} equipo${nuevos.length !== 1 ? 's' : ''}`
+    return corregido(`${n} agregado${nuevos.length !== 1 ? 's' : ''}`, {
+      descripcion: `Agregó ${codigos} al préstamo ${drawer.codigo}`,
+      historial: { tipo: 'cambio', texto: `Se agregó ${codigos}${entregada ? '' : ' (sale con la entrega)'}` },
+    })
+  }
+  async function guardarEdicion({ clienteId, pacienteId, observaciones }) {
+    const { error } = await editarPrestamo(supabase, { orden: drawer, clienteId, pacienteId, observaciones, plantillas, equiposActuales: equiposDrawer.map(oe => oe.equipo) })
+    if (error) return error
+    const nombre = (lista, id) => lista.find(x => x.id === id)?.nombre || 'ninguno'
+    const cambios = [
+      clienteId !== drawer.cliente_id && `cliente: ${drawer.cliente?.nombre || 'ninguno'} → ${nombre(clientes, clienteId)}`,
+      (pacienteId || null) !== (drawer.paciente_id || null) && `paciente: ${drawer.paciente?.nombre || 'ninguno'} → ${nombre(pacientesLocal, pacienteId)}`,
+      (observaciones?.trim() || '') !== (drawer.observaciones || '') && 'observaciones',
+    ].filter(Boolean).join(' · ')
+    if (!cambios) { setCorreccion(null); return null }
+    return corregido('Préstamo actualizado', { descripcion: `Corrigió el préstamo ${drawer.codigo} · ${cambios}`, historial: { tipo: 'programado', texto: `Se corrigió el préstamo · ${cambios}` } })
+  }
+  async function guardarReapertura(ordenEquipoIds) {
+    const cerrado = ['Finalizada', 'Cancelada'].includes(drawerEstado)
+    const { error, entregado } = await reabrirPrestamo(supabase, { orden: drawer, ordenEquipoIds })
+    if (error) return error
+    const codigos = (drawer.equipos || []).filter(oe => ordenEquipoIds.includes(oe.id)).map(oe => oe.equipo?.codigo).join(', ')
+    return corregido(cerrado ? `${drawer.codigo} reabierto${entregado ? '' : ' — falta programar la entrega'}` : 'Equipos devueltos al préstamo', {
+      descripcion: cerrado ? `Reabrió el préstamo ${drawer.codigo} con ${codigos}` : `Devolvió ${codigos} al préstamo ${drawer.codigo}`,
+      historial: { tipo: 'programado', texto: cerrado ? `Préstamo reabierto con ${codigos}` : `${codigos} volvió al préstamo: se había marcado devuelto por error` },
+    })
+  }
+  async function guardarDeshacer(motivo) {
+    const { error } = await deshacerEntrega(supabase, { orden: drawer, motivo, por: yo })
+    if (error) return error
+    return corregido('Entrega deshecha — vuelve a "Programada"', {
+      descripcion: `Deshizo la entrega del préstamo ${drawer.codigo}`, motivo,
+      historial: { tipo: 'cancelado', texto: 'Se deshizo la entrega: se había registrado por error' },
+    })
   }
 
   // ── NUEVO PRÉSTAMO (components/prestamos/NuevoPrestamo.js) ──
@@ -518,9 +533,7 @@ export default function OrdenesClient({
     if (visita.tipo === 'entrega') {
       setDrawer(orden)
       setPestana({ id: orden.id, p: 'resumen' })
-      setNuevaFecha('')
-      setEditFecha(true)
-      showToast('Elige la nueva fecha de entrega')
+      setGestion({ que: 'reprogramar', orden, entrega: null })
       return
     }
     const preseleccion = visita.tipo === 'cambio'
@@ -565,6 +578,11 @@ export default function OrdenesClient({
       supabase, ordenEquipoId, equipoId, ordenId: drawer.id, fechaDevolucion, observaciones,
     })
     if (error) { showToast('Error: ' + error.message, 'error'); return }
+    // Era el último: lo que estuviera programado o en camino ya no aplica
+    if (todosDevueltos) {
+      const { error: errVisitas } = await cancelarVisitasPendientes(supabase, drawer.id)
+      if (errVisitas) { showToast('Préstamo finalizado, pero no se canceló una visita: ' + errVisitas.message, 'error'); setModalDevolucion(null); router.refresh(); return }
+    }
 
     showToast(todosDevueltos ? 'Todos los equipos devueltos — préstamo finalizado' : 'Equipo devuelto')
     setModalDevolucion(null)
@@ -607,14 +625,8 @@ export default function OrdenesClient({
       .eq('id', drawer.id)
     if (error) { showToast('Error: ' + error.message, 'error'); return }
 
-    // Si hay una entrega asociada sin completar, se cancela también
-    const estadoEntregaCancelada  = (estadosEntrega || []).find(e => e.nombre === 'Cancelada')
-    const estadoEntregaCompletada = (estadosEntrega || []).find(e => e.nombre === 'Completada')
-    if (estadoEntregaCancelada) {
-      let q = supabase.from('entregas').update({ estado_id: estadoEntregaCancelada.id }).eq('orden_id', drawer.id)
-      if (estadoEntregaCompletada) q = q.neq('estado_id', estadoEntregaCompletada.id)
-      await q
-    }
+    // Lo que siga pendiente se cancela; en un cambio programado se libera el equipo reservado
+    const { error: errVisitas } = await cancelarVisitasPendientes(supabase, drawer.id, { motivo: 'El préstamo se canceló' })
 
     // Cierra y libera los equipos que aún no se hayan devuelto
     // (los que están en mantenimiento siguen así — ver lib/mantenimientos.js)
@@ -626,7 +638,7 @@ export default function OrdenesClient({
     setOrdenes(prev => prev.map(o => o.id === drawer.id ? { ...o, estado: nuevoEstado } : o))
     setDrawer(prev => ({ ...prev, estado: nuevoEstado }))
     setModalCancelar(false)
-    if (errLiberar) showToast('El préstamo se canceló, pero no se pudo liberar algún equipo: ' + errLiberar.message, 'error')
+    if (errLiberar || errVisitas) showToast('El préstamo se canceló, pero algo no se actualizó: ' + (errLiberar || errVisitas).message, 'error')
     else showToast('Préstamo cancelado — equipo liberado')
     router.refresh()
   }
@@ -641,7 +653,14 @@ export default function OrdenesClient({
   const transicion      = drawer && drawerEstado === 'Entregada'
     ? { id: E.Finalizada, nombre: 'Finalizada', requiereRepartidor: false }
     : null
-  const puedeEdRep      = drawer && ['Borrador', 'Programada'].includes(drawerEstado)
+  const puedeEdRep      = drawer && ['Borrador', 'Programada', 'En reparto'].includes(drawerEstado)
+  // La entrega del préstamo si ya va en camino (sin iniciar no tiene fila en entregas)
+  const entregaEnCamino = (drawer?.visitas || []).find(v => v.tipo === 'entrega' && v.estado?.nombre === 'En progreso') || null
+  const atraso = drawer ? visitaAtrasada(drawer) : null
+  const cerrado = ['Finalizada', 'Cancelada'].includes(drawerEstado)
+  const puedeAgregar = drawer && ['Borrador', 'Programada', 'Entregada'].includes(drawerEstado)
+  const devueltosPorError = drawer ? equiposQueVuelven(drawer).length > 0 : false
+  const puedeDeshacer = drawer ? !!entregaDeshacible(drawer) : false
   // Solo cuentan los que siguen en el préstamo: un equipo cambiado deja su fila
   // vieja como devuelta y no debe volver "múltiple" un préstamo de un solo equipo
   const equiposDrawer   = (drawer?.equipos || []).filter(oe => !oe.fecha_devolucion)
@@ -659,6 +678,7 @@ export default function OrdenesClient({
   // Pestaña Equipos: la tarjeta de cada uno, con la imagen de su tipo
   const tarjetaEquipo = oe => {
     const devuelto = !!oe.fecha_devolucion
+    const noEntregado = devuelto && (oe.observaciones_devolucion || '').startsWith(NO_ENTREGADO)
     const eq = oe.equipo
     return (
       <div key={oe.id} className={`flex gap-3 p-3 rounded-xl border ${devuelto ? 'border-slate-200 bg-slate-50/70' : 'border-slate-200 bg-white shadow-sm'}`}>
@@ -669,7 +689,7 @@ export default function OrdenesClient({
           <div className="flex items-start gap-2">
             <div className={`text-[13.5px] font-bold leading-snug flex-1 min-w-0 ${devuelto ? 'text-slate-500' : 'text-slate-800'}`}>{nombreEquipo(eq)}</div>
             {devuelto
-              ? <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#ECFDF5] text-[#0F7B55] flex-shrink-0">Devuelto</span>
+              ? <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#ECFDF5] text-[#0F7B55] flex-shrink-0">{noEntregado ? 'No entregado' : 'Devuelto'}</span>
               : <span className="px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#E8F7FB] text-[#0E86A0] flex-shrink-0">Activo</span>}
           </div>
           <div className="text-[11.5px] text-slate-400 truncate">{eq?.tipo_equipo?.categoria?.nombre}</div>
@@ -679,7 +699,7 @@ export default function OrdenesClient({
           </div>
           <div className="text-[11.5px] text-slate-400">
             {devuelto
-              ? `Devuelto el ${formatear(oe.fecha_devolucion)}${oe.observaciones_devolucion ? ` · ${oe.observaciones_devolucion}` : ''}`
+              ? noEntregado ? `${formatear(oe.fecha_devolucion)} · ${oe.observaciones_devolucion}` : `Devuelto el ${formatear(oe.fecha_devolucion)}${oe.observaciones_devolucion ? ` · ${oe.observaciones_devolucion}` : ''}`
               : oe.fecha_entrega ? `Entregado el ${formatear(oe.fecha_entrega)}` : 'Por entregar'}
           </div>
           {/* Antes de entregarse: cambiarlo o devolverlo aquí mismo */}
@@ -795,7 +815,7 @@ export default function OrdenesClient({
                 {filtroAtencion && (
                   <div className="flex items-center gap-1.5">
                     <span className="inline-flex items-center gap-1.5 bg-[#FFFBEB] border border-[#F59E0B]/40 text-[#B45309] text-[12px] font-medium px-3 py-1.5 rounded-full">
-                      Filtro: {{ prestamos_vencidos: 'préstamos vencidos', prestamos_por_vencer: 'préstamos por vencer', recargas_pendientes: 'recargas por hacer', visitas_canceladas: 'visitas canceladas por reprogramar' }[filtroAtencion] || filtroAtencion}
+                      Filtro: {{ prestamos_vencidos: 'préstamos vencidos', prestamos_por_vencer: 'préstamos por vencer', recargas_pendientes: 'recargas por hacer', visitas_canceladas: 'visitas canceladas por reprogramar', visitas_atrasadas: 'visitas atrasadas' }[filtroAtencion] || filtroAtencion}
                       <button type="button" onClick={() => setFiltroAtencion('')} className="hover:text-[#7C2D12]">
                         <X size={12} />
                       </button>
@@ -1028,7 +1048,7 @@ export default function OrdenesClient({
                           <CheckCircle2 size={15} /> Finalizar préstamo
                         </button>
                       )}
-                      {puedeCancelarOrden && (
+                      {drawer && (puedeCancelarOrden || (cerrado && devueltosPorError)) && (
                         <div className="relative">
                           <button onClick={() => setMenuMas(v => !v)} aria-label="Más acciones" aria-expanded={menuMas}
                             className="flex items-center gap-1.5 h-10 px-3 text-slate-500 text-[13px] font-semibold rounded-[9px] hover:bg-slate-100">
@@ -1037,11 +1057,24 @@ export default function OrdenesClient({
                           {menuMas && (
                             <>
                               <div className="fixed inset-0 z-10" onClick={() => setMenuMas(false)} />
-                              <div className="absolute right-0 top-11 z-20 w-[220px] bg-white rounded-[10px] border border-slate-200 shadow-lg py-1">
+                              <div className="absolute right-0 top-11 z-20 w-[240px] bg-white rounded-[10px] border border-slate-200 shadow-lg py-1">
+                                {[
+                                  !cerrado && ['editar', 'Editar préstamo', Edit3],
+                                  puedeAgregar && ['agregar', 'Agregar equipos', Plus],
+                                  devueltosPorError && ['reabrir', cerrado ? 'Reabrir préstamo' : 'Devolver equipos al préstamo', RotateCcw],
+                                  puedeDeshacer && ['deshacer', 'Deshacer la entrega', Undo2],
+                                ].filter(Boolean).map(([k, l, Icono]) => (
+                                  <button key={k} onClick={() => { setMenuMas(false); setCorreccion(k) }}
+                                    className="w-full flex items-center gap-2 px-3 py-2.5 text-left text-[13px] font-semibold text-slate-700 hover:bg-slate-50">
+                                    <Icono size={14} /> {l}
+                                  </button>
+                                ))}
+                                {puedeCancelarOrden && (
                                 <button onClick={() => { setMenuMas(false); setModalCancelar(true) }}
                                   className="w-full flex items-center gap-2 px-3 py-2.5 text-left text-[13px] font-semibold text-red-600 hover:bg-red-50">
                                   <Ban size={14} /> Cancelar préstamo
                                 </button>
+                                )}
                               </div>
                             </>
                           )}
@@ -1079,6 +1112,17 @@ export default function OrdenesClient({
                     </div>
                   )}
                 </div>
+
+                {/* Si es la entrega del préstamo, el encabezado ya dice "Retrasada" */}
+                {atraso && !drawerRetrasada && (
+                  <div className="mx-5 md:mx-6 mb-4 px-4 py-3 rounded-xl border border-[#D81B43]/30 bg-[#FEF2F2] flex items-start gap-3">
+                    <Clock size={16} className="text-[#D81B43] flex-shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="text-[13.5px] font-bold text-slate-800">{tituloAtraso(atraso)}</div>
+                      <div className="text-[13px] text-slate-600">{textoAtraso(atraso)}</div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Visita cancelada que espera decidir si se reprograma (la canceló el
                     repartidor o se cerró la pregunta sin decidir) */}
@@ -1124,60 +1168,32 @@ export default function OrdenesClient({
                     <div className="px-5 md:px-6 py-4">
                       <div className="text-[10.5px] font-bold uppercase tracking-[0.1em] text-slate-400 mb-3">Datos del préstamo</div>
                       <dl className="space-y-3">
-                        {/* Repartidor: editable antes de la entrega */}
+                        {/* Repartidor y fecha: se cambian juntos, también en camino */}
                         <div className="flex items-start gap-3">
                           <dt className="w-[110px] flex-shrink-0 text-[12px] text-slate-400 pt-0.5">Repartidor</dt>
-                          <dd className="flex-1 min-w-0">
-                            {!editRepartidor ? (
-                              <div className="flex items-center justify-between gap-2">
-                                <span className={`text-[13px] font-semibold ${drawer.repartidor ? 'text-slate-700' : 'text-slate-400'}`}>
-                                  {drawer.repartidor?.nombre || (drawer.repartidor_id ? '—' : 'En oficina')}
-                                </span>
-                                {puedeEdRep && (
-                                  <button onClick={() => { setEditRepartidor(true); setNuevoRepartidor(drawer.repartidor_id || '') }}
-                                    className="flex items-center gap-1 text-[11.5px] text-[#D81B43] font-semibold hover:underline flex-shrink-0">
-                                    <Edit3 size={11} /> {drawer.repartidor ? 'Cambiar' : 'Asignar'}
-                                  </button>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                <select value={nuevoRepartidor} onChange={e => setNuevoRepartidor(e.target.value)} className={inputCls}>
-                                  <option value="">Seleccionar...</option>
-                                  {usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}
-                                </select>
-                                <div className="flex gap-2">
-                                  <button onClick={guardarRepartidor} className="flex-1 py-2 bg-[#D81B43] text-white rounded-[8px] text-[12.5px] font-semibold hover:bg-[#B0172F]">Guardar</button>
-                                  <button onClick={() => setEditRepartidor(false)} className="flex-1 py-2 border border-slate-200 text-slate-500 rounded-[8px] text-[12.5px] hover:border-slate-300">Cancelar</button>
-                                </div>
-                              </div>
+                          <dd className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                            <span className={`text-[13px] font-semibold ${drawer.repartidor ? 'text-slate-700' : 'text-slate-400'}`}>
+                              {drawer.repartidor?.nombre || (drawer.repartidor_id ? '—' : puedeEdRep ? 'Sin asignar' : 'En oficina')}
+                            </span>
+                            {puedeEdRep && (
+                              <button onClick={() => setGestion({ que: 'reprogramar', orden: drawer, entrega: entregaEnCamino })}
+                                className="flex items-center gap-1 text-[11.5px] text-[#D81B43] font-semibold hover:underline flex-shrink-0">
+                                <Edit3 size={11} /> {drawer.repartidor && drawer.fecha_entrega ? 'Cambiar' : 'Programar'}
+                              </button>
                             )}
                           </dd>
                         </div>
-                        {/* Fecha de entrega: editable en Borrador/Programada */}
                         <div className="flex items-start gap-3">
                           <dt className="w-[110px] flex-shrink-0 text-[12px] text-slate-400 pt-0.5">Entrega</dt>
-                          <dd className="flex-1 min-w-0">
-                            {!editFecha ? (
-                              <div className="flex items-center justify-between gap-2">
-                                <span className={`text-[13px] font-semibold ${drawerRetrasada ? 'text-[#D81B43]' : drawer.fecha_entrega ? 'text-slate-700' : 'text-[#B45309]'}`}>
-                                  {drawer.fecha_entrega ? formatear(drawer.fecha_entrega, { month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin programar'}
-                                </span>
-                                {['Borrador', 'Programada'].includes(drawerEstado) && (
-                                  <button onClick={() => { setEditFecha(true); setNuevaFecha(drawer.fecha_entrega ? paraInput(drawer.fecha_entrega) : '') }}
-                                    className="flex items-center gap-1 text-[11.5px] text-[#D81B43] font-semibold hover:underline flex-shrink-0">
-                                    <Edit3 size={11} /> {drawer.fecha_entrega ? 'Cambiar' : 'Programar'}
-                                  </button>
-                                )}
-                              </div>
-                            ) : (
-                              <div className="space-y-2">
-                                <input type="datetime-local" value={nuevaFecha} onChange={e => setNuevaFecha(e.target.value)} className={inputCls} />
-                                <div className="flex gap-2">
-                                  <button onClick={guardarFecha} className="flex-1 py-2 bg-[#D81B43] text-white rounded-[8px] text-[12.5px] font-semibold hover:bg-[#B0172F]">Guardar</button>
-                                  <button onClick={() => setEditFecha(false)} className="flex-1 py-2 border border-slate-200 text-slate-500 rounded-[8px] text-[12.5px] hover:border-slate-300">Cancelar</button>
-                                </div>
-                              </div>
+                          <dd className="flex-1 min-w-0 flex items-center justify-between gap-2">
+                            <span className={`text-[13px] font-semibold ${drawerRetrasada ? 'text-[#D81B43]' : drawer.fecha_entrega ? 'text-slate-700' : 'text-[#B45309]'}`}>
+                              {drawer.fecha_entrega ? formatear(drawer.fecha_entrega, { month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin programar'}
+                            </span>
+                            {puedeEdRep && (
+                              <button onClick={() => setGestion({ que: 'oficina', orden: drawer, entrega: entregaEnCamino })}
+                                className="flex items-center gap-1 text-[11.5px] text-[#D81B43] font-semibold hover:underline flex-shrink-0">
+                                <Store size={11} /> Se hizo en oficina
+                              </button>
                             )}
                           </dd>
                         </div>
@@ -1278,7 +1294,11 @@ export default function OrdenesClient({
                                   <div className="text-[12px] text-slate-500 truncate">{v.repartidor?.nombre || 'Sin repartidor'} · {formatear(v.fecha_programada, { month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
                                   <div className="text-[11.5px] text-slate-400 font-mono truncate">{eqs.join(' · ')}</div>
                                 </div>
-                                <button onClick={() => setPorCancelar(v)} className="text-[12px] font-semibold text-red-500 hover:underline flex-shrink-0">Cancelar</button>
+                                <div className="flex flex-col items-end gap-1.5 flex-shrink-0 text-[12px] font-semibold">
+                                  <button onClick={() => setGestion({ que: 'reprogramar', orden: drawer, entrega: v })} className="text-[#1B3A6B] hover:underline">Cambiar</button>
+                                  <button onClick={() => setGestion({ que: 'oficina', orden: drawer, entrega: v })} className="text-[#1B3A6B] hover:underline">En oficina</button>
+                                  <button onClick={() => setPorCancelar(v)} className="text-red-500 hover:underline">Cancelar</button>
+                                </div>
                               </div>
                             )
                           })}
@@ -1326,6 +1346,9 @@ export default function OrdenesClient({
                 {/* Equipos: cada uno en su tarjeta, con la imagen de su tipo */}
                 {pestanaDrawer === 'equipos' && (
                   <div className="px-5 md:px-6 py-5">
+                    {puedeAgregar && (
+                      <button type="button" onClick={() => setCorreccion('agregar')} className={`${ui.btnChico} mb-3`}><Plus size={13} /> Agregar equipos</button>
+                    )}
                     {!drawer.equipos?.length ? <div className="text-[13px] text-slate-400">Sin equipos asociados</div> : (
                       <>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1429,6 +1452,25 @@ export default function OrdenesClient({
         onConfirmar={cancelarOrden}
         onCancelar={() => setModalCancelar(false)}
       />
+
+      <GestionVisita visita={gestion} repartidores={usuarios} onCerrar={() => setGestion(null)}
+        onHecho={(msg, tipo) => { setGestion(null); showToast(msg, tipo); router.refresh() }} />
+
+      {correccion === 'agregar' && drawer && (
+        <ModalAgregarEquipos codigo={drawer.codigo} entregada={conActa} equipos={equiposDisponibles} categorias={categorias} tiposEquipo={tiposEquipo}
+          onGuardar={guardarAgregados} onCerrar={() => setCorreccion(null)} />
+      )}
+      {correccion === 'editar' && drawer && (
+        <ModalEditarPrestamo orden={drawer} clientes={clientes} pacientes={pacientesLocal} onGuardar={guardarEdicion} onCerrar={() => setCorreccion(null)} />
+      )}
+      {correccion === 'reabrir' && drawer && (
+        <ModalReabrir orden={drawer} estadoDe={id => equipos.find(e => e.id === id)?.estado?.nombre} onGuardar={guardarReapertura} onCerrar={() => setCorreccion(null)} />
+      )}
+      {correccion === 'deshacer' && drawer && (
+        <ModalCancelarVisita nombre="Entrega" destino={drawer.codigo} onConfirmar={guardarDeshacer} onCerrar={() => setCorreccion(null)}
+          textos={{ titulo: 'Deshacer la entrega', boton: 'Deshacer entrega', haciendo: 'Deshaciendo…', falta: 'Escribe por qué se deshace',
+            ayuda: 'Para una entrega registrada por error. Vuelve a “Programada” y sus actas quedan anuladas.', ejemplo: 'Ej.: se registró en el préstamo equivocado' }} />
+      )}
 
       {porCancelar && (
         <ModalCancelarVisita nombre={nombreVisita(porCancelar)}

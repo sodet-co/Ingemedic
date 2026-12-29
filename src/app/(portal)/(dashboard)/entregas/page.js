@@ -71,14 +71,15 @@ export default async function EntregasPage() {
     { data: entregas },
     { data: ordenes },
     { data: estados },
-    { data: estadosEquipo },
     { data: empresa },
+    { data: repartidores },
   ] = await Promise.all([
     entregasQuery,
     ordenesQuery,
     supabase.from('estados_entrega').select('*').order('nombre'),
-    supabase.from('estados_equipo').select('*').order('nombre'),
     supabase.from('configuracion_empresa').select('*').single(),
+    // Para reasignar una visita
+    supabase.from('usuarios').select('id, nombre').eq('activo', true).eq('rol_id', '17cd4f56-cae6-4efd-971b-2f8875f1f633').order('nombre'),
   ])
 
   if (esRepartidor) {
@@ -88,7 +89,6 @@ export default async function EntregasPage() {
         nombreRepartidor={usuario?.nombre || ''}
         entregasIniciales={entregas || []}
         ordenesAsignadas={ordenes || []}
-        estadosEquipo={estadosEquipo || []}
       />
     )
   }
@@ -98,7 +98,7 @@ export default async function EntregasPage() {
       entregasIniciales={entregas || []}
       ordenesEnReparto={ordenes || []}
       estados={estados || []}
-      estadosEquipo={estadosEquipo || []}
+      listaRepartidores={repartidores || []}
       empresa={empresa || {}}
     />
   )

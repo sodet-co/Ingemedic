@@ -11,13 +11,16 @@ import Ayuda from '@/components/ui/Ayuda'
 import EntregaEnCurso, { RutaAnimada } from '@/components/entregas/EntregaEnCurso'
 import ConfirmDialog from '@/components/ui/ConfirmDialog'
 import ModalCancelarVisita from '@/components/entregas/ModalCancelarVisita'
+import ModalParcial, { parcialDe, datosSinFuera, equiposDeVisita } from '@/components/entregas/ModalParcial'
+import { useAvisosRepartidor } from '@/hooks/useAvisosRepartidor'
+import { reprogramarVisita } from '@/lib/gestionPrestamo'
 import DescargarActas from '@/components/actas/DescargarActas'
 import { ui } from '@/lib/ui'
 import { urlGoogleMaps, urlWaze } from '@/lib/mapas'
 import { pedirUbicacion, conTope, guardarUbicacionEntrega, puntoDe } from '@/lib/ubicacion'
 import { iniciarSeguimiento } from '@/lib/seguimiento'
 import {
-  Package, MapPin, Clock, CheckCircle2, Truck, Phone, Navigation, StickyNote, ChevronLeft, Download, Loader2, Ban,
+  Package, MapPin, Clock, CheckCircle2, Truck, Phone, Navigation, StickyNote, ChevronLeft, Download, Loader2, Ban, Bell, X,
 } from 'lucide-react'
 
 // Recogida, recarga o cambio (lib/accionesPrestamo.js); 'entrega' es la del préstamo
@@ -52,7 +55,7 @@ const fechaCorta = iso => formatear(iso, { weekday: 'short', day: 'numeric', mon
 // Vista de Entregas del rol Repartidor — mobile-first. Reutiliza la lógica de
 // negocio de lib/entregas.js (crearEntrega, finalizarEntrega) y FirmaPad; solo
 // cambia la presentación respecto a la vista de admin (EntregasClient.js).
-export default function EntregasRepartidorClient({ repartidorId, nombreRepartidor = '', entregasIniciales, ordenesAsignadas, estadosEquipo }) {
+export default function EntregasRepartidorClient({ repartidorId, nombreRepartidor = '', entregasIniciales, ordenesAsignadas }) {
   const router = useRouter()
   const supabase = createClient()
 
@@ -71,6 +74,12 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
   const [enCursoId, setEnCursoId] = useState(null)
   // Visita que no se pudo hacer: { entrega, orden } (la entrega del préstamo sin iniciar no tiene fila)
   const [porCancelar, setPorCancelar] = useState(null)
+  // Entrega o recogida parcial: visita en la que se elige qué sí, y lo elegido
+  const [eligiendoParcial, setEligiendoParcial] = useState(null)
+  const [parcial, setParcial] = useState(null) // { fuera, motivo }
+  const [noHaSalido, setNoHaSalido] = useState(null) // visita iniciada por error
+  // Lo que la oficina cambió en su lista (hooks/useAvisosRepartidor.js)
+  const [avisos, cerrarAvisos, olvidarVisita] = useAvisosRepartidor(repartidorId, ordenes, entregas)
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -101,7 +110,10 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
       .on('postgres_changes', { event: '*', schema: 'public', table: 'entregas' }, refrescarConDebounce)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'ordenes_servicio' }, refrescarConDebounce)
       .subscribe()
-    return () => { clearTimeout(debounceTimer); supabase.removeChannel(canal) }
+    // Con la app en segundo plano el celular corta la conexión: al volver se relee
+    const alVolver = () => { if (document.visibilityState === 'visible') refrescarConDebounce() }
+    document.addEventListener('visibilitychange', alVolver)
+    return () => { clearTimeout(debounceTimer); document.removeEventListener('visibilitychange', alVolver); supabase.removeChannel(canal) }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -177,7 +189,8 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
 
   // Al abrir el cierre se pide la ubicación (el GPS tarda): al finalizar ya está lista
   const ubicacionRef = useRef(null)
-  function abrirCompletar(entrega) {
+  function abrirCompletar(entrega, conParcial = null) {
+    setParcial(conParcial)
     ubicacionRef.current = pedirUbicacion()
     setModalRegistro(entrega)
   }
@@ -209,7 +222,8 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
   async function completarEntrega({ recibidoPor, firma, observaciones, datosActa }) {
     const entrega = modalRegistro
     if (esAccion(entrega)) {
-      const { error, cambios } = await completarAccion(supabase, { entrega, orden: entrega.orden, recibidoPor, firma, observaciones, datos: { datos_acta: datosActa } })
+      const { error, cambios } = await completarAccion(supabase, { entrega, orden: entrega.orden, recibidoPor, firma, observaciones,
+        datos: { datos_acta: datosActa, ...(parcial ? { ...datosSinFuera(entrega, parcial.fuera), parcial: parcialDe(entrega, parcial) } : {}) } })
       if (error) return error
       registrarBitacora({ modulo: 'entregas', accion: 'cerrar', entidad: nombreVisita(entrega).toLowerCase(), entidad_id: entrega.id, detalle: { codigo: entrega.codigo, recibido_por: recibidoPor } })
       await guardarUbicacion(entrega)
@@ -218,7 +232,7 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
       return null
     }
     const { error, erroresFirma, cambios } = await finalizarEntrega(supabase, {
-      entrega, recibidoPor, firma, observaciones, estadosEquipo,
+      entrega, recibidoPor, firma, observaciones, parcial: parcial && parcialDe(entrega, parcial),
     })
     if (error) return error
     registrarBitacora({ modulo: 'entregas', accion: 'cerrar', entidad: 'entrega', entidad_id: entrega.id, detalle: { codigo: entrega.codigo, recibido_por: recibidoPor } })
@@ -227,6 +241,29 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
     setEntregas(prev => prev.map(e => e.id === entrega.id ? { ...e, ...cambios } : e))
     if (erroresFirma > 0) showToast(`Entrega completada, pero ${erroresFirma} firma(s) no se guardaron`, 'error')
     return null
+  }
+
+  // Tocó "Iniciar" sin haber salido: vuelve a "Por iniciar", con la misma fecha
+  async function volverAPorIniciar() {
+    const e = noHaSalido
+    setNoHaSalido(null)
+    setSaving(true)
+    const fecha = (esAccion(e) ? e.fecha_programada : e.orden?.fecha_entrega) || new Date().toISOString()
+    const { data, error } = await reprogramarVisita(supabase, { orden: e.orden, entrega: e, repartidorId, fecha, por: { id: repartidorId, nombre: nombreRepartidor }, desde: 'repartidor' })
+    setSaving(false)
+    if (error) { showToast('Error: ' + error.message, 'error'); return }
+    registrarBitacora({ modulo: 'entregas', accion: 'editar', entidad: 'préstamo', entidad_id: e.orden?.id, detalle: {
+      codigo: e.orden?.codigo, descripcion: `Devolvió a "Por iniciar" la visita (${nombreVisita(e).toLowerCase()}) del préstamo ${e.orden?.codigo}: la inició por error`,
+      historial: { tipo: 'programado', texto: `${nombreVisita(e)}: se inició por error y volvió a "Por iniciar"` } } })
+    skipSyncUntil.current = 0
+    if (esAccion(e)) setEntregas(prev => prev.map(x => x.id === e.id ? { ...x, ...data, estado: { nombre: 'No iniciada' } } : x))
+    else {
+      setEntregas(prev => prev.filter(x => x.id !== e.id))
+      setOrdenes(prev => [...prev.filter(o => o.id !== e.orden.id), { ...e.orden, fecha_entrega: fecha, repartidor: { id: repartidorId, nombre: nombreRepartidor } }])
+    }
+    setEnCursoId(null)
+    showToast('Volvió a "Por iniciar"')
+    router.refresh()
   }
 
   // "No se pudo hacer": queda cancelada con el motivo y dónde estaba; la oficina
@@ -243,6 +280,7 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
     registrarBitacora({ modulo: 'entregas', accion: 'cancelar', entidad: nombre.toLowerCase(), entidad_id: data?.id || entrega?.id,
       detalle: { codigo: orden?.codigo, motivo, estaba: entrega?.estado?.nombre === 'En progreso' ? 'en camino' : 'por iniciar', desde: 'repartidor' } })
     skipSyncUntil.current = Date.now() + 2500
+    if (!entrega) olvidarVisita(`p-${orden.id}`) // la canceló él: no se le avisa
     if (entrega) setEntregas(prev => prev.map(e => e.id === entrega.id ? { ...e, ...data, estado: { nombre: 'Cancelada' } } : e))
     else setOrdenes(prev => prev.filter(o => o.id !== orden.id))
     setPorCancelar(null)
@@ -291,6 +329,22 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
       </div>
 
       <div className="px-4 pt-3 pb-8">
+        {avisos.length > 0 && (
+          <div role="status" className="mb-4 rounded-2xl border border-[#2EB5D4]/50 bg-[#E8F7FB] p-4">
+            <div className="flex items-center gap-2">
+              <Bell size={16} className="text-[#0E86A0]" />
+              <span className="flex-1 text-[14px] font-bold text-slate-800">Cambios en tus visitas</span>
+              <button type="button" onClick={cerrarAvisos} aria-label="Cerrar avisos" className="w-9 h-9 -my-2 -mr-2 flex items-center justify-center text-slate-500"><X size={17} /></button>
+            </div>
+            <ul className="mt-2 space-y-2">
+              {avisos.map(a => (
+                <li key={a.id} className="text-[14px] font-semibold text-slate-700 leading-snug">
+                  {a.texto}{a.detalle && <span className="block text-[12.5px] font-normal text-slate-500">{a.detalle}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {tab === 'activas' && (
           grupos.length === 0 ? (
             <Vacio titulo="No tienes entregas pendientes" sub="Cuando te asignen una, aparecerá aquí." />
@@ -361,9 +415,9 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
           titulo={esAccion(modalRegistro) ? `Completar ${nombreVisita(modalRegistro).toLowerCase()}` : 'Completar entrega'}
           {...(esAccion(modalRegistro) ? {
             accion: accionDeEntrega(modalRegistro), plantillaIds: modalRegistro.datos?.plantillas || [],
-            ...equiposDelActa(accionDeEntrega(modalRegistro), modalRegistro.datos),
+            ...equiposDelActa(accionDeEntrega(modalRegistro), parcial ? datosSinFuera(modalRegistro, parcial.fuera) : modalRegistro.datos),
             datosIniciales: { ...(modalRegistro.datos?.datos_acta || {}), motivo: modalRegistro.datos?.motivo },
-          } : {})}
+          } : parcial ? { soloEquipoIds: equiposDeVisita(modalRegistro).filter(x => !parcial.fuera.includes(x.id)).map(x => x.equipo?.id) } : {})}
           alFirmar={completarEntrega}
           onCancelar={() => setModalRegistro(null)}
           onHecho={resumen => {
@@ -396,12 +450,21 @@ export default function EntregasRepartidorClient({ repartidorId, nombreRepartido
             </div>
             <div className="flex-1 overflow-y-auto p-4" style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}>
               <div className="max-w-[560px] mx-auto">
-                <EntregaEnCurso entrega={e} onRegistrar={() => abrirCompletar(e)} />
+                <EntregaEnCurso entrega={e} onRegistrar={() => abrirCompletar(e)} onParcial={() => setEligiendoParcial(e)} />
+                <button onClick={() => setNoHaSalido(e)} disabled={saving}
+                  className="w-full mt-4 py-3 text-[14px] font-semibold text-slate-500 disabled:opacity-50">Todavía no he salido</button>
               </div>
             </div>
           </div>
         )
       })()}
+
+      {eligiendoParcial && (
+        <ModalParcial entrega={eligiendoParcial} onCerrar={() => setEligiendoParcial(null)}
+          onSeguir={p => { const e = eligiendoParcial; setEligiendoParcial(null); abrirCompletar(e, p) }} />
+      )}
+      <ConfirmDialog abierto={!!noHaSalido} titulo="¿Todavía no has salido?" mensaje="Vuelve a “Por iniciar” y la inicias cuando salgas."
+        textoConfirmar="Sí, devolver" textoCancelar="Volver" onConfirmar={volverAPorIniciar} onCancelar={() => setNoHaSalido(null)} />
 
       {porCancelar && (
         <ModalCancelarVisita desdeRepartidor

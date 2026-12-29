@@ -78,7 +78,9 @@ export default function ActasPrestamo({ ordenId, ordenCodigo, onToast, onCambio,
     if (actas === null) return []
     // Las renovaciones van en su propio grupo, no con el acta que renuevan
     const renovaciones = actas.filter(a => a.accion === 'renovacion')
-    const propias = actas.filter(a => a.accion !== 'renovacion')
+    const propias = actas.filter(a => !['renovacion', 'anulada'].includes(a.accion))
+    // De una entrega que se deshizo (lib/gestionPrestamo.js → deshacerEntrega)
+    const anuladas = actas.filter(a => a.accion === 'anulada')
     const sinFirmas = (ctx, plantillas, prefijo) => plantillas.map(p => ({ id: `${prefijo}-${p.id}`, plantilla_id: p.id, nombre: p.nombre, bloques: p.bloques, datos: paraPlantilla(ctx, p), firma_recibe: null, firma_entrega: null }))
     const g = []
     const delPrestamo = propias.filter(a => (a.accion || 'prestamo') === 'prestamo')
@@ -101,6 +103,7 @@ export default function ActasPrestamo({ ordenId, ordenCodigo, onToast, onCambio,
     // Actas de una acción cuya visita ya no está (por si acaso): no se pierden
     const huerfanas = propias.filter(a => (a.accion || 'prestamo') !== 'prestamo' && !visitas.some(x => x.visita.id === a.entrega_id))
     if (huerfanas.length) g.push({ clave: 'otras', titulo: 'Otras actas', fecha: null, filas: huerfanas, guardadas: true })
+    if (anuladas.length) g.push({ clave: 'anuladas', titulo: 'Anuladas', fecha: null, filas: anuladas, guardadas: true })
     if (renovaciones.length) g.push({ clave: 'renovaciones', titulo: 'Renovaciones', fecha: null, guardadas: true,
       filas: renovaciones.map(a => ({ ...a, detalle: a.datos?.renovacion?.fecha ? formatearSoloFecha(a.datos.renovacion.fecha) : null })) })
     return g
@@ -153,7 +156,7 @@ export default function ActasPrestamo({ ordenId, ordenCodigo, onToast, onCambio,
 
   const nFirmadas = todas.filter(f => f.firma_recibe).length
   // Renovable: lo dice la copia del acta o su plantilla de hoy (Configuración → Renovable)
-  const esDeRenovable = f => esRenovable(f.bloques) || renovables.has(f.plantilla_id)
+  const esDeRenovable = f => f.accion !== 'anulada' && (esRenovable(f.bloques) || renovables.has(f.plantilla_id))
   // Renovaciones de un acta (las que salen de ella), en el orden en que se hicieron
   const renovaciones = (actas || []).filter(a => a.accion === 'renovacion')
   const renovacionesDe = f => renovaciones.filter(r => r.datos?.renovacion?.de === f.id)

@@ -1,5 +1,5 @@
 import { devolverEquipo, cambiarEquipo } from '@/lib/prestamos'
-import { ESTADOS_ENTREGA, ESTADO_OS_BORRADOR } from '@/lib/entregas'
+import { ESTADOS_ENTREGA, ESTADO_OS_BORRADOR, visitaCambio } from '@/lib/entregas'
 import { hoyBogota } from '@/lib/fechas'
 
 // Recoger, recargar y cambiar equipos de un préstamo, con su acta. Cada acción
@@ -81,6 +81,8 @@ export async function programarAccion(supabase, { orden, accion, repartidorId, f
 
 // El repartidor sale para la acción (no toca el estado del préstamo)
 export async function iniciarAccion(supabase, entrega) {
+  const cambio = await visitaCambio(supabase, entrega)
+  if (cambio) return { data: null, error: cambio }
   return supabase.from('entregas').update({ estado_id: ESTADOS_ENTREGA.EnProgreso, fecha_inicio: new Date().toISOString() })
     .eq('id', entrega.id).select('*').single()
 }
@@ -101,6 +103,8 @@ export async function iniciarAccion(supabase, entrega) {
 //   estaba: 'por iniciar' | 'en camino', ubicacion?: { lat, lng, precision },
 //   fecha_entrega_anterior?,            la fecha que tenía la entrega del préstamo
 //   pedir_reprogramar,
+//   reemplazada?: true,                 la entrega volvió a "Por iniciar", se hizo en
+//                                       oficina o se deshizo (lib/gestionPrestamo.js)
 //   decision?: { valor: 'no_reprogramar', por, fecha }
 // }
 export async function cancelarVisita(supabase, { entrega, orden, motivo, por = null, desde, ubicacion = null, pedirReprogramar = true }) {
@@ -118,6 +122,8 @@ export async function cancelarVisita(supabase, { entrega, orden, motivo, por = n
 
   let fila
   if (entrega) {
+    const cambio = await visitaCambio(supabase, entrega)
+    if (cambio) return { error: cambio }
     const { data, error } = await supabase.from('entregas')
       .update({ estado_id: ESTADOS_ENTREGA.Cancelada, datos: { ...(entrega.datos || {}), cancelacion } })
       .eq('id', entrega.id).select('*').single()
@@ -126,6 +132,11 @@ export async function cancelarVisita(supabase, { entrega, orden, motivo, por = n
   } else {
     // La entrega del préstamo, antes de iniciarla, aún no tiene fila: se crea ya
     // cancelada, para que quede el motivo en el historial
+    const { data: actual, error: errOrden } = await supabase.from('ordenes_servicio').select('repartidor_id, estado:estados_orden(nombre)').eq('id', orden.id).maybeSingle()
+    if (errOrden) return { error: errOrden }
+    if (actual?.estado?.nombre !== 'Programada' || (actual.repartidor_id || null) !== (orden.repartidor?.id || orden.repartidor_id || null)) {
+      return { error: { message: 'Esta entrega cambió: se reasignó, se inició o se cerró. Vuelve a abrir la lista.' } }
+    }
     const { data, error } = await supabase.from('entregas').insert({
       codigo: await codigoNuevo(supabase),
       orden_id: orden.id, cliente_id: orden.cliente_id || orden.cliente?.id || null,
@@ -153,11 +164,45 @@ export async function cancelarVisita(supabase, { entrega, orden, motivo, por = n
   return { data: fila, error: null }
 }
 
-// Cancela lo que quedó programado al finalizar el préstamo: ya no aplica y no se
-// reprograma. En un cambio libera el equipo que se había reservado.
-export function cancelarAccion(supabase, entrega) {
-  return cancelarVisita(supabase, { entrega, orden: null, motivo: 'El préstamo se finalizó', desde: 'oficina', pedirReprogramar: false })
+// Cancela todo lo que siga pendiente (por iniciar o en camino) de un préstamo que
+// se cierra: ya no aplica y no se reprograma. En un cambio libera el equipo que se
+// había reservado. Se consulta la BD, no la pantalla.
+export async function cancelarVisitasPendientes(supabase, ordenId, { motivo = 'El préstamo se finalizó', excepto = null } = {}) {
+  const { data, error } = await supabase.from('entregas').select('*, estado:estados_entrega(nombre)')
+    .eq('orden_id', ordenId).in('estado_id', [ESTADOS_ENTREGA.NoIniciada, ESTADOS_ENTREGA.EnProgreso])
+  if (error) return { error }
+  let primero = null
+  for (const entrega of (data || []).filter(e => e.id !== excepto)) {
+    const r = await cancelarVisita(supabase, { entrega, orden: null, motivo, desde: 'oficina', pedirReprogramar: false })
+    if (r.error && !primero) primero = r.error
+  }
+  return { error: primero }
 }
+
+// Una visita que se pasó de la hora: nadie la inició una hora después de lo
+// programado, o lleva más de 4 horas en camino. La más atrasada del préstamo, o
+// null. orden: con estado, fecha_entrega, repartidor y visitas (con fecha_inicio).
+const GRACIA_MS = 60 * 60000
+const MAX_EN_CAMINO_MS = 4 * 60 * 60000
+export const pasoLaHora = (fecha, ahora = Date.now()) => !!fecha && ahora - new Date(fecha).getTime() > GRACIA_MS
+export function visitaAtrasada(orden, ahora = Date.now()) {
+  if (!orden || ['Finalizada', 'Cancelada'].includes(orden.estado?.nombre)) return null
+  const lista = []
+  if (orden.estado?.nombre === 'Programada' && pasoLaHora(orden.fecha_entrega, ahora)) {
+    lista.push({ nombre: NOMBRE_ACCION.prestamo, desde: orden.fecha_entrega, enCamino: false, repartidor: orden.repartidor?.nombre || null })
+  }
+  for (const v of orden.visitas || []) {
+    if (v.estado?.nombre === 'No iniciada' && pasoLaHora(v.fecha_programada, ahora)) {
+      lista.push({ nombre: nombreVisita(v), desde: v.fecha_programada, enCamino: false, repartidor: v.repartidor?.nombre || null })
+    } else if (v.estado?.nombre === 'En progreso' && v.fecha_inicio && ahora - new Date(v.fecha_inicio).getTime() > MAX_EN_CAMINO_MS) {
+      lista.push({ nombre: nombreVisita(v), desde: v.fecha_inicio, enCamino: true, repartidor: v.repartidor?.nombre || null })
+    }
+  }
+  return lista.sort((a, b) => new Date(a.desde) - new Date(b.desde))[0] || null
+}
+
+// ¿Tiene una recarga pendiente? (también las que se hacen como cambio de equipo)
+export const recargaProgramada = orden => (orden?.visitas || []).some(v => esRecargaVisita(v) && !['Completada', 'Cancelada'].includes(v.estado?.nombre))
 
 // La última visita cancelada de un préstamo que espera que la oficina decida si
 // la reprograma, o null. Deja de esperar cuando la oficina dice que no, cuando
@@ -256,14 +301,31 @@ export async function registrarEnOficina(supabase, { orden, accion, datos, recib
     fecha_asignacion: ahora, fecha_inicio: ahora, fecha_completada: ahora, duracion_minutos: 0,
     recibido_por: recibidoPor || null, firma_iniciales: firma || null, observaciones: datos.observaciones || null, datos,
   }).select('*').single()
+  if (!error && r.todosDevueltos) await cancelarVisitasPendientes(supabase, orden.id, { excepto: data?.id })
   return { data, error, todosDevueltos: r.todosDevueltos }
 }
 
-// A domicilio, al firmar: se aplica y la fila queda completada
-export async function completarAccion(supabase, { entrega, orden, recibidoPor, firma, observaciones, datos }) {
+// A domicilio, al firmar: se aplica y la fila queda completada.
+// Parcial: `datos` trae solo los equipos o cambios que sí se hicieron (y
+// datos.parcial, lo que quedó por fuera). Lo que no se recogió sigue en el
+// préstamo; el equipo nuevo de un cambio que no se hizo se libera.
+// enOficina: era a domicilio y se terminó haciendo en la oficina, sin firmas
+// (se firma después desde las Actas del préstamo).
+export async function completarAccion(supabase, { entrega, orden, recibidoPor = null, firma = null, observaciones, datos, enOficina = false }) {
   const accion = accionDeEntrega(entrega)
+  const cambio = await visitaCambio(supabase, entrega)
+  if (cambio) return { error: cambio }
   const r = await aplicarAccion(supabase, { orden, accion, datos: { ...entrega.datos, ...datos }, yaReservado: true })
   if (r.error) return r
+  if (accion === 'cambio' && datos?.cambios) {
+    const hechos = new Set(datos.cambios.map(c => c.orden_equipo_id))
+    const sinHacer = (entrega.datos?.cambios || []).filter(c => !hechos.has(c.orden_equipo_id)).map(c => c.entra?.id).filter(Boolean)
+    if (sinHacer.length) {
+      const { error } = await supabase.from('equipos').update({ estado_id: await idEstadoEquipo(supabase, 'Disponible') })
+        .in('id', sinHacer).eq('estado_id', await idEstadoEquipo(supabase, 'Reservado'))
+      if (error) return { error }
+    }
+  }
   const ahora = new Date().toISOString()
   const inicio = entrega.fecha_inicio ? new Date(entrega.fecha_inicio) : new Date()
   const cambios = {
@@ -271,8 +333,11 @@ export async function completarAccion(supabase, { entrega, orden, recibidoPor, f
     observaciones: observaciones || null, fecha_completada: ahora,
     duracion_minutos: Math.round((new Date() - inicio) / 60000),
     datos: { ...entrega.datos, ...datos },
+    ...(enOficina ? { modo: 'oficina', repartidor_id: null, fecha_inicio: ahora, duracion_minutos: 0 } : {}),
   }
   const { error } = await supabase.from('entregas').update(cambios).eq('id', entrega.id)
+  // Se devolvió todo y el préstamo quedó finalizado: nada más pendiente
+  if (!error && r.todosDevueltos) await cancelarVisitasPendientes(supabase, orden.id, { excepto: entrega.id })
   return { error, cambios: { ...cambios, estado: { id: ESTADOS_ENTREGA.Completada, nombre: 'Completada' } } }
 }
 

@@ -53,14 +53,16 @@ export default function BannerAtencion() {
   const vencidos = conteos.find(c => c.id === 'prestamos_vencidos')?.count || 0
   const porVencer = conteos.find(c => c.id === 'prestamos_por_vencer')?.count || 0
   const canceladas = conteos.find(c => c.id === 'visitas_canceladas')?.count || 0
-  if (vencidos === 0 && porVencer === 0 && canceladas === 0) return null
+  const atrasadas = conteos.find(c => c.id === 'visitas_atrasadas')?.count || 0
+  if (vencidos === 0 && porVencer === 0 && canceladas === 0 && atrasadas === 0) return null
 
-  const critico = vencidos > 0 || canceladas > 0
+  const critico = vencidos > 0 || canceladas > 0 || atrasadas > 0
   const partes = []
+  if (atrasadas > 0) partes.push(`${atrasadas} visita${atrasadas !== 1 ? 's' : ''} atrasada${atrasadas !== 1 ? 's' : ''}`)
   if (canceladas > 0) partes.push(`${canceladas} visita${canceladas !== 1 ? 's' : ''} cancelada${canceladas !== 1 ? 's' : ''} por reprogramar`)
   if (vencidos > 0) partes.push(`${vencidos} préstamo${vencidos !== 1 ? 's' : ''} vencido${vencidos !== 1 ? 's' : ''}`)
   if (porVencer > 0) partes.push(`${porVencer} por vencer`)
-  const reglaDestino = canceladas > 0 ? 'visitas_canceladas' : vencidos > 0 ? 'prestamos_vencidos' : 'prestamos_por_vencer'
+  const reglaDestino = atrasadas > 0 ? 'visitas_atrasadas' : canceladas > 0 ? 'visitas_canceladas' : vencidos > 0 ? 'prestamos_vencidos' : 'prestamos_por_vencer'
 
   return (
     <div className={`flex items-center gap-3 px-4 md:px-6 py-2 text-[12.5px] font-medium flex-shrink-0 ${

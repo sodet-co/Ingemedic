@@ -28,6 +28,8 @@ import EditorPlantilla from '@/components/actas/EditorPlantilla'
 import NuevaPlantilla from '@/components/actas/NuevaPlantilla'
 import EditorHojaFija from '@/components/actas/EditorHojaFija'
 import { esHojaFija } from '@/lib/actas/pdfPaginas'
+import ModalPendientesRepartidor from '@/components/configuracion/ModalPendientesRepartidor'
+import { pendientesDeRepartidor, reprogramarVisita, describirReprogramacion } from '@/lib/gestionPrestamo'
 import AccesoPortal from '@/components/clientes/AccesoPortal'
 import { contextoEjemplo } from '@/lib/actas/ejemplo'
 
@@ -469,16 +471,46 @@ export default function ConfiguracionClient({
     setSaving(false); setModal(null); setForm({})
   }
 
+  // Un repartidor con visitas pendientes no se desactiva sin decidir quién las hace
+  const [conPendientes, setConPendientes] = useState(null) // { usuario, lista }
   async function toggleUsuario(u) {
+    if (u.activo && u.rol?.nombre === 'Repartidor') {
+      const { lista, error } = await pendientesDeRepartidor(await getSupabase(), u.id)
+      if (error) { showToast('Error: ' + error.message, 'error'); return }
+      if (lista.length) { setConPendientes({ usuario: u, lista }); return }
+    }
+    const err = await cambiarActivo(u)
+    if (err) showToast('Error: ' + err.message, 'error')
+  }
+  async function pasarPendientes(nuevo) {
+    const { usuario, lista } = conPendientes
+    const supabase = await getSupabase()
+    for (const [i, { orden, entrega, fecha }] of lista.entries()) {
+      const cuando = fecha || new Date().toISOString()
+      const { error } = await reprogramarVisita(supabase, { orden, entrega, repartidorId: nuevo.id, fecha: cuando })
+      if (error) {
+        setConPendientes({ usuario, lista: lista.slice(i) }) // las anteriores ya se pasaron
+        return { message: `${orden.codigo}: ${error.message}` }
+      }
+      registrarBitacora({ modulo: 'entregas', accion: 'editar', entidad: 'préstamo', entidad_id: orden.id, detalle: describirReprogramacion({
+        orden, entrega, antes: { repartidor: usuario.nombre, fecha: cuando, enCamino: entrega?.estado?.nombre === 'En progreso' }, ahora: { repartidor: nuevo.nombre, fecha: cuando } }) })
+    }
+    const err = await cambiarActivo(usuario)
+    if (!err) setConPendientes(null)
+    return err
+  }
+
+  async function cambiarActivo(u) {
     const res = await fetch('/api/usuarios', {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: u.id, activo: !u.activo }),
     })
     const data = await res.json()
-    if (!res.ok) { showToast('Error: ' + data.error, 'error'); return }
+    if (!res.ok) return { message: data.error }
     registrarBitacora({ modulo: 'configuracion', accion: u.activo ? 'desactivar' : 'activar', entidad: 'usuario', entidad_id: u.id, detalle: { nombre: u.nombre } })
     setUsuarios(prev => prev.map(x => x.id === u.id ? { ...x, activo: !x.activo } : x))
     showToast(u.activo ? 'Usuario desactivado' : 'Usuario activado')
+    return null
   }
 
   // ── CATEGORÍAS ────────────────────────────────────────────
@@ -1830,6 +1862,13 @@ export default function ConfiguracionClient({
             actas={[{ id: vistaActa.id, nombre: vistaActa.nombre, bloques: vistaActa.bloques, datos: ej, firma_recibe: ej.firmas?.recibe, firma_entrega: ej.firmas?.entrega }]} />
         )
       })()}
+
+      {conPendientes && (
+        <ModalPendientesRepartidor usuario={conPendientes.usuario} pendientes={conPendientes.lista}
+          repartidores={usuarios.filter(x => x.activo && x.rol?.nombre === 'Repartidor' && x.id !== conPendientes.usuario.id)}
+          onPasar={pasarPendientes} onCerrar={() => setConPendientes(null)}
+          onSolo={async () => { const err = await cambiarActivo(conPendientes.usuario); if (!err) setConPendientes(null); return err }} />
+      )}
 
       <ModalEliminarEquipos
         abierto={!!porEliminar}

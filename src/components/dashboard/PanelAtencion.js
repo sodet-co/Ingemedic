@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { useUsuarioActual } from '@/lib/usuario-context'
-import { REGLAS_ATENCION, clavePospuesto } from '@/lib/atencion'
+import { REGLAS_ATENCION, clavePospuesto, textoAtraso } from '@/lib/atencion'
 import { diasParaVencer } from '@/lib/vigencia'
 import { registrarBitacora } from '@/lib/bitacora'
 import { hoyBogota, sumarDias, formatearSoloFecha, paraGuardar, formatear } from '@/lib/fechas'
@@ -217,6 +217,26 @@ export default function PanelAtencion({ reglas, abierto, onCerrar }) {
                     const dias = diasParaVencer(orden)
                     const etiquetaDias = dias === null ? '' : dias < 0 ? `Venció hace ${Math.abs(dias)}d` : dias === 0 ? 'Vence hoy' : `Vence en ${dias}d`
                     const claveAccion = `${orden.id}`
+
+                    if (r.id === 'visitas_atrasadas') {
+                      return (
+                        <div key={orden.id} className="p-3 border border-slate-100 rounded-lg">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[12px] font-bold text-slate-700">{orden.codigo}</span>
+                            <span className="text-[11px] font-semibold" style={{ color: estilo.texto }}>{orden._atraso?.nombre}</span>
+                          </div>
+                          <div className="text-[12.5px] text-slate-600 mt-0.5 truncate">
+                            {orden.cliente?.nombre}
+                            {orden.paciente?.nombre && <span className="text-slate-400"> · {orden.paciente.nombre}</span>}
+                          </div>
+                          <div className="text-[12.5px] text-slate-700 mt-1">{textoAtraso(orden._atraso)}</div>
+                          <button type="button" onClick={() => window.location.assign(`/ordenes?abrir=${orden.id}`)}
+                            className="flex items-center gap-1 text-[11.5px] font-semibold text-[#1B3A6B] hover:underline mt-2.5">
+                            <Calendar size={12} /> Cambiar repartidor o fecha
+                          </button>
+                        </div>
+                      )
+                    }
 
                     if (r.id === 'visitas_canceladas') {
                       const v = orden._visita

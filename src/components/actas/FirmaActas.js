@@ -44,7 +44,7 @@ const ROLES_ACCION = {
 }
 
 export default function FirmaActas({ ordenId, entregaId = null, titulo = 'Firmar acta de entrega', alFirmar, onCancelar, onHecho,
-  accion = 'prestamo', plantillaIds, equipos: equiposActa, retirados = [], datosIniciales }) {
+  accion = 'prestamo', plantillaIds, equipos: equiposActa, soloEquipoIds = null, retirados = [], datosIniciales }) {
   const roles = ROLES_ACCION[accion] || ROLES_ACCION.prestamo
   const supabase = useMemo(() => createClient(), [])
   const [base, setBase] = useState(null)
@@ -111,10 +111,11 @@ export default function FirmaActas({ ordenId, entregaId = null, titulo = 'Firmar
   const ctx = useMemo(() => base && construirContexto({
     empresa: base.empresa,
     orden: { ...base.orden, diagnostico, paciente: paciente ? { ...paciente, ...pac, ciudad } : null },
-    equipos: equiposActa || base.equipos, retirados,
+    // soloEquipoIds: entrega parcial, el acta sale solo con lo que sí se recibe
+    equipos: equiposActa || (soloEquipoIds ? base.equipos.filter(e => soloEquipoIds.includes(e.id)) : base.equipos), retirados,
     datos: { ciudad, edad, observaciones, recibe: datosRecibe, entrega, insumos, extra, ...opcionales, motivo: datosIniciales?.motivo },
     firmas,
-  }), [base, paciente, pac, diagnostico, ciudad, edad, observaciones, datosRecibe, entrega, insumos, extra, opcionales, firmas, equiposActa, retirados, datosIniciales])
+  }), [base, paciente, pac, diagnostico, ciudad, edad, observaciones, datosRecibe, entrega, insumos, extra, opcionales, firmas, equiposActa, soloEquipoIds, retirados, datosIniciales])
 
   const plantillas = useMemo(() => base?.plantillas || [], [base])
   const pedidos = useMemo(() => camposPedidos(plantillas), [plantillas])

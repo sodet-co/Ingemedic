@@ -1,7 +1,7 @@
-import { hoyBogota, sumarDias } from '@/lib/fechas'
+import { hoyBogota, sumarDias, formatear } from '@/lib/fechas'
 import { estaVencida, diasParaVencer } from '@/lib/vigencia'
-import { proximaRecarga, visitaPorReprogramar, nombreVisita } from '@/lib/accionesPrestamo'
-import { ESTADOS_ENTREGA } from '@/lib/entregas'
+import { proximaRecarga, visitaPorReprogramar, visitaAtrasada, recargaProgramada, nombreVisita } from '@/lib/accionesPrestamo'
+import { ESTADOS_ENTREGA, ESTADO_OS_PROGRAMADA } from '@/lib/entregas'
 
 // Motor de reglas de atención — cada regla sabe consultar sus propios
 // candidatos y filtrarlos con precisión (ver crearReglaVigencia). Agregar
@@ -83,14 +83,14 @@ const reglaRecargas = {
     const excluidos = await idsPospuestos(supabase, 'recargas_pendientes')
     const { data, error } = await supabase.from('ordenes_servicio')
       .select(`${SELECT_ORDEN_ATENCION}, fecha_entrega, recarga_cada_dias, ultima_recarga,
-        visitas:entregas(id, tipo, estado:estados_entrega(nombre))`)
+        visitas:entregas(id, tipo, datos, estado:estados_entrega(nombre))`)
       .not('recarga_cada_dias', 'is', null)
       .not('estado_id', 'in', `(${ESTADO_FINALIZADA},${ESTADO_CANCELADA})`)
     if (error) { console.error('[atencion.js] Error consultando recargas_pendientes:', error.message); return [] }
     const limiteDia = sumarDias(hoyBogota(), 1)
     return (data || [])
       .filter(o => !excluidos.includes(o.id))
-      .filter(o => !(o.visitas || []).some(v => v.tipo === 'recarga' && !['Completada', 'Cancelada'].includes(v.estado?.nombre)))
+      .filter(o => !recargaProgramada(o))
       .map(o => ({ ...o, _proxima: proximaRecarga(o) }))
       .filter(o => o._proxima && o._proxima.slice(0, 10) <= limiteDia)
       .sort((a, b) => a._proxima.localeCompare(b._proxima))
@@ -128,7 +128,47 @@ const reglaVisitasCanceladas = {
   },
 }
 
+// Visitas que se pasaron de la hora sin iniciarse, o que llevan horas "en camino"
+// (lib/accionesPrestamo.js → visitaAtrasada). Un ítem por préstamo, con la más
+// atrasada en _atraso. Deja de salir al iniciarla, completarla o cambiarle la fecha.
+const reglaVisitasAtrasadas = {
+  id: 'visitas_atrasadas', titulo: 'Visitas atrasadas', severidad: 'alta', acciones: ['reasignar'],
+  etiqueta: o => tituloAtraso(o._atraso),
+  detalle: o => textoAtraso(o._atraso),
+  irA: o => `/ordenes?abrir=${o.id}`,
+  async consulta(supabase, { limite = 20 } = {}) {
+    const ahora = new Date().toISOString()
+    const [programadas, visitas] = await Promise.all([
+      supabase.from('ordenes_servicio').select('id').eq('estado_id', ESTADO_OS_PROGRAMADA).lt('fecha_entrega', ahora),
+      supabase.from('entregas').select('orden_id').in('estado_id', [ESTADOS_ENTREGA.NoIniciada, ESTADOS_ENTREGA.EnProgreso]),
+    ])
+    const err = programadas.error || visitas.error
+    if (err) { console.error('[atencion.js] Error consultando visitas_atrasadas:', err.message); return [] }
+    const ids = [...new Set([...(programadas.data || []).map(o => o.id), ...(visitas.data || []).map(v => v.orden_id)].filter(Boolean))]
+    if (!ids.length) return []
+    const { data, error } = await supabase.from('ordenes_servicio')
+      .select(`${SELECT_ORDEN_ATENCION}, fecha_entrega, repartidor:usuarios!ordenes_servicio_repartidor_id_fkey(id, nombre),
+        visitas:entregas(id, tipo, modo, datos, fecha_programada, fecha_inicio,
+          estado:estados_entrega(nombre), repartidor:usuarios!entregas_repartidor_id_fkey(id, nombre))`)
+      .in('id', ids)
+    if (error) { console.error('[atencion.js] Error consultando visitas_atrasadas:', error.message); return [] }
+    return (data || [])
+      .map(o => ({ ...o, _atraso: visitaAtrasada(o) }))
+      .filter(o => o._atraso)
+      .sort((a, b) => new Date(a._atraso.desde) - new Date(b._atraso.desde))
+      .slice(0, limite)
+  },
+}
+
+// "Era para el 28 dic, 10:00 a. m. · Juan Pérez" / "En camino desde el …"
+export const tituloAtraso = a => a && `${a.nombre} ${a.nombre.startsWith('Cambio') ? 'atrasado' : 'atrasada'}`
+export const textoAtraso = a => a && [
+  `${a.enCamino ? 'En camino desde el' : 'Era para el'} ${formatear(a.desde, { year: undefined, hour: '2-digit', minute: '2-digit' })}`,
+  a.repartidor || 'sin repartidor',
+].join(' · ')
+
 export const REGLAS_ATENCION = [
+  reglaVisitasAtrasadas,
   reglaVisitasCanceladas,
   crearReglaVigencia({
     id: 'prestamos_vencidos',
